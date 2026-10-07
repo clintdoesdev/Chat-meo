@@ -87,7 +87,7 @@ export type FlowNodeData = {
   // "always send `text`", same as before this field existed.
   variants?: ReplyVariant[];
   // reply — an optional attached image, as a `data:` URI (no blob storage in this app — same
-  // convention as Bot.avatarUrl and an inbound WhatsApp image's Message.content). When set, the
+  // convention as Bot.avatarUrl and an image Message.content). When set, the
   // node's message (after variant-pick/interpolation/rewording) is sent as this image's caption
   // if short enough to fit one (see MAX_IMAGE_CAPTION_LENGTH in engine/executor.ts); otherwise
   // the image goes out with no caption, followed by the full message as its own reply.

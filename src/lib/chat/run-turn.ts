@@ -8,7 +8,7 @@ import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
 import { prisma } from "@/lib/prisma";
 import { runPythonBotTurn } from "@/lib/python-bot/run-turn";
-import { sendPushToUser } from "@/lib/push/send";
+import { inboxUrl, notifySellerOfVisitorMessage, sendPushToUser } from "@/lib/push/send";
 
 const MAX_HISTORY_MESSAGES = 12;
 
@@ -25,11 +25,14 @@ export type RunTurnDeps = {
 
 export type RunTurnResult =
   | { kind: "not_found" }
-  | { kind: "success"; replies: Reply[]; status: EngineStatus };
+  | { kind: "success"; replies: Reply[]; status: EngineStatus }
+  /** The message was stored but no bot ran — the conversation is with a human now (HANDOFF) or
+   * the seller blocked this visitor. The seller's reply arrives later, via the chat page's poll
+   * and a push (see sendAgentReplyForUser). */
+  | { kind: "stored_only"; status: "HANDOFF" };
 
 /** Maps the engine's fine-grained execution status onto the conversation's coarser lifecycle
- * status, used for inbox/dashboard purposes. Exported so other entry points into the engine
- * (e.g. run-whatsapp-turn.ts) apply the exact same mapping rather than re-deriving it. */
+ * status, used for inbox/dashboard purposes. */
 export function conversationStatusFor(engineStatus: EngineStatus): "OPEN" | "RESOLVED" | "HANDOFF" {
   if (engineStatus === "HANDOFF") return "HANDOFF";
   if (engineStatus === "ENDED") return "RESOLVED";
@@ -109,19 +112,16 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
   const graph = adaptPersistedGraph(parseFlowGraph(flow.graph) ?? defaultFlowGraph());
   await attachAiNodeDocuments(graph, flow.id);
 
-  let conversation = await prisma.conversation.findFirst({
-    where: { botId: apiKey.bot.id, visitorId: params.visitorId, status: "OPEN" },
-    orderBy: { createdAt: "desc" },
-  });
-
-  if (!conversation) {
-    conversation = await prisma.conversation.create({
-      data: {
-        botId: apiKey.bot.id,
-        visitorId: params.visitorId,
-        engineState: createInitialState(graph),
-      },
-    });
+  const found = await findOrCreateConversation(apiKey.bot.id, params.visitorId, () => createInitialState(graph));
+  if (found.kind === "human") {
+    return storeForHuman(found.conversation, apiKey.bot.userId, apiKey.bot.name, params.message);
+  }
+  let conversation = found.conversation;
+  if (conversation.status === "RESOLVED") {
+    // A RESOLVED conversation's flow already ran to completion (step() would no-op on its ENDED
+    // state forever) — restarting the engine from Start is what makes this message read as a
+    // fresh interaction, while keeping it in the same thread rather than a new one.
+    conversation = { ...conversation, engineState: createInitialState(graph), status: "OPEN" };
   }
 
   const state = parseEngineState(conversation.engineState, graph);
@@ -153,8 +153,6 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
     fetch,
     logger: console,
     conversationId: conversation.id,
-    // /api/chat is the chatmeo-hosted web widget today; future webhook-delivered channels
-    // (WhatsApp etc.) will pass their own channel through here instead.
     channel: "web",
   };
 
@@ -180,11 +178,10 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
   });
 
   // Deferred via after() so a push service round trip never adds latency to the widget's own
-  // reply — see the same pattern in the WhatsApp webhook (src/app/api/webhooks/whatsapp/route.ts).
-  // Two distinct "needs a human" signals, both worth a push: a HANDOFF transition (the flow
+  // reply. Two distinct "needs a human" signals, both worth a push: a HANDOFF transition (the flow
   // itself routed here, or gave up after too many unanswered loops — permanent, the engine won't
-  // run on this conversation again) fires once, since findFirst above only ever returns/creates
-  // an OPEN conversation so reaching HANDOFF here is always a fresh transition; an
+  // run on this conversation again) fires once, since a HANDOFF conversation never reaches the
+  // engine again (storeForHuman above), so reaching HANDOFF here is always a fresh transition; an
   // unmatchedMessage (this one visitor message hit a Logic node and matched none of its rules,
   // but the conversation stays open and keeps trying) fires every time it happens, since it's a
   // per-message miss rather than a one-time state change. An ordinary reply from the flow means
@@ -193,8 +190,8 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
     after(() =>
       sendPushToUser(apiKey.bot.userId, {
         title: `${apiKey.bot.name} needs a human`,
-        body: `${params.visitorId} needs your help.`,
-        url: "/app/inbox",
+        body: params.message ? `Customer: "${params.message.slice(0, 120)}"` : "A customer needs your help.",
+        url: inboxUrl(conversation.id),
         conversationId: conversation.id,
       }).catch((error) => console.error("[chat] failed to send handoff push", { conversationId: conversation.id, error })),
     );
@@ -202,8 +199,8 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
     after(() =>
       sendPushToUser(apiKey.bot.userId, {
         title: `${apiKey.bot.name} couldn't reply`,
-        body: `${params.visitorId} sent something no rule covers — reply manually?`,
-        url: "/app/inbox",
+        body: params.message ? `"${params.message.slice(0, 120)}" — no rule covers this. Reply manually?` : "A customer sent something no rule covers — reply manually?",
+        url: inboxUrl(conversation.id),
         conversationId: conversation.id,
       }).catch((error) =>
         console.error("[chat] failed to send unmatched-message push", { conversationId: conversation.id, error }),
@@ -236,13 +233,11 @@ async function runPythonBotTurnFor(
   code: string,
   params: RunTurnParams,
 ): Promise<RunTurnResult> {
-  let conversation = await prisma.conversation.findFirst({
-    where: { botId, visitorId: params.visitorId, status: "OPEN" },
-    orderBy: { createdAt: "desc" },
-  });
-  if (!conversation) {
-    conversation = await prisma.conversation.create({ data: { botId, visitorId: params.visitorId } });
+  const found = await findOrCreateConversation(botId, params.visitorId);
+  if (found.kind === "human") {
+    return storeForHuman(found.conversation, botUserId, botName, params.message);
   }
+  const conversation = found.conversation;
 
   if (params.message) {
     await prisma.message.create({
@@ -263,6 +258,10 @@ async function runPythonBotTurnFor(
       data: result.replies.map((content) => ({ conversationId: conversation.id, role: "BOT" as const, content })),
     });
   }
+  await prisma.conversation.update({
+    where: { id: conversation.id },
+    data: { status: result.handoff ? "HANDOFF" : "OPEN" },
+  });
 
   // Deferred via after() so a push service round trip never adds latency to the widget's own
   // reply — same pattern as runChatTurn above. Only the handoff transition notifies, same
@@ -271,8 +270,8 @@ async function runPythonBotTurnFor(
     after(() =>
       sendPushToUser(botUserId, {
         title: `${botName} needs a human`,
-        body: `${params.visitorId} needs your help.`,
-        url: "/app/inbox",
+        body: params.message ? `Customer: "${params.message.slice(0, 120)}"` : "A customer needs your help.",
+        url: inboxUrl(conversation.id),
         conversationId: conversation.id,
       }).catch((error) => console.error("[chat] failed to send handoff push", { conversationId: conversation.id, error })),
     );
@@ -291,4 +290,52 @@ async function runPythonBotTurnFor(
     replies: result.replies.map((content) => ({ content })),
     status: result.handoff ? "HANDOFF" : "AWAITING_INPUT",
   };
+}
+
+type ConversationRow = NonNullable<Awaited<ReturnType<typeof prisma.conversation.findFirst>>>;
+
+/**
+ * One Conversation row per (bot, visitor) — permanently, regardless of status — so a customer's
+ * chat reads as one continuous thread (what they see in the installed chat app) and never
+ * fragments into near-duplicate rows in the Inbox. A HANDOFF or blocked conversation comes back
+ * as `human`: the bot must not run on it.
+ */
+async function findOrCreateConversation(
+  botId: string,
+  visitorId: string,
+  initialEngineState?: () => object,
+): Promise<{ kind: "bot" | "human"; conversation: ConversationRow }> {
+  const existing = await prisma.conversation.findFirst({
+    where: { botId, visitorId },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existing) {
+    return { kind: existing.status === "HANDOFF" || existing.blocked ? "human" : "bot", conversation: existing };
+  }
+  const created = await prisma.conversation.create({
+    data: { botId, visitorId, ...(initialEngineState ? { engineState: initialEngineState() } : {}) },
+  });
+  return { kind: "bot", conversation: created };
+}
+
+/** A message for a human (HANDOFF) or from a blocked visitor: stored for the Inbox, no bot run.
+ * The seller is pushed for every such message unless the visitor is blocked — in HANDOFF nobody
+ * else is going to answer, so a message nobody hears about is a customer left waiting. */
+async function storeForHuman(
+  conversation: ConversationRow,
+  sellerId: string,
+  botName: string,
+  message: string | undefined,
+): Promise<RunTurnResult> {
+  if (message) {
+    await prisma.message.create({ data: { conversationId: conversation.id, role: "USER", content: message } });
+    if (!conversation.blocked) {
+      notifySellerOfVisitorMessage(sellerId, botName, conversation.id, message);
+    }
+  }
+  console.log("[chat] stored message for a human, bot not run", {
+    conversationId: conversation.id,
+    reason: conversation.blocked ? "blocked" : "handoff",
+  });
+  return { kind: "stored_only", status: "HANDOFF" };
 }

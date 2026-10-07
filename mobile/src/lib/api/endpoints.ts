@@ -9,7 +9,6 @@ import type {
   LoginResponse,
   OverviewStatsResponse,
   PushTestResponse,
-  WhatsAppConnectConfigResponse,
 } from "@/lib/api/types";
 import type { FlowGraph } from "@/lib/flow/types";
 
@@ -75,24 +74,6 @@ export function getOverviewStats(): Promise<OverviewStatsResponse> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const query = timeZone ? `?tz=${encodeURIComponent(timeZone)}` : "";
   return apiFetch<OverviewStatsResponse>(`/api/v1/stats/overview${query}`);
-}
-
-export function getWhatsAppConnection(botId: string): Promise<WhatsAppConnectConfigResponse> {
-  return apiFetch<WhatsAppConnectConfigResponse>(`/api/v1/bots/${botId}/whatsapp`);
-}
-
-export function setWhatsAppActive(botId: string, isActive: boolean): Promise<ErrorResponse> {
-  return apiFetch<ErrorResponse>(`/api/v1/bots/${botId}/whatsapp`, {
-    method: "PATCH",
-    body: JSON.stringify({ isActive }),
-  });
-}
-
-export function disconnectWhatsApp(botId: string): Promise<ErrorResponse> {
-  return apiFetch<ErrorResponse>(`/api/v1/bots/${botId}/whatsapp`, {
-    method: "PATCH",
-    body: JSON.stringify({ disconnect: true }),
-  });
 }
 
 export function registerPushToken(token: string): Promise<ErrorResponse> {

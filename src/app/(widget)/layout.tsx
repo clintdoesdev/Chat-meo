@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   // Lets env(safe-area-inset-*) resolve to real values instead of 0 (iOS home-indicator area).
   viewportFit: "cover",
   // Keeps the input row above the on-screen keyboard instead of getting covered by it —
-  // the same behavior WhatsApp/Telegram have when you tap the message field.
+  // the same behavior native messaging apps have when you tap the message field.
   interactiveWidget: "resizes-content",
 };
 

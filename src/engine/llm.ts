@@ -361,9 +361,8 @@ export function createStreamingProviderLlm(onChunk: (delta: string) => void): Ll
       if (!result.content) throw new Error(emptyReplyMessage(active.provider.name, result.finishReason));
       // Note: this can only scrub the *returned/persisted* reply — any offending text has
       // already reached onChunk (and so the browser) by the time the full content is known, since
-      // streaming is inherently token-by-token. In practice this is enough: every report of this
-      // failure so far has come through WhatsApp, which uses providerLlm (non-streaming) above,
-      // not this path.
+      // streaming is inherently token-by-token. In practice this is enough: the non-streaming providerLlm
+      // path above scrubs before anything is sent at all.
       return { content: stripUnauthorizedSensitiveFieldRequests(result.content, systemPrompt), usage: result.usage };
     } catch (error) {
       const message = describeError(error, active.provider.name);

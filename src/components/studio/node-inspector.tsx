@@ -61,7 +61,7 @@ const WEBHOOK_METHODS: WebhookMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE
 // profile thumbnail, so it's worth allowing real photo-quality uploads. No blob storage in this
 // app, so this becomes a `data:` URI embedded straight into the flow graph's JSON — see
 // FlowGraphSchema's imageDataUri cap in src/lib/flow-schema.ts, sized to match this, and
-// WhatsApp's own 5MB image message limit, which this stays safely under.
+// Keeps an image reply small enough to load fast on a phone connection.
 const MAX_REPLY_IMAGE_BYTES = 2 * 1024 * 1024;
 
 type NodeInspectorProps = {
@@ -885,7 +885,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
               nodeId={node.id}
               value={data.delaySeconds}
               onChange={onChange}
-              hint="Pauses this long before the handoff message goes out (web widget only — WhatsApp never shows one). Leave blank to send instantly."
+              hint="Pauses this long before the handoff message goes out (web widget only). Leave blank to send instantly."
             />
           </div>
         )}

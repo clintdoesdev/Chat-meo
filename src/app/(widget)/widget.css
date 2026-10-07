@@ -113,8 +113,26 @@ body {
   flex-shrink: 0;
 }
 
-.cm-bubble {
+.cm-bubble-wrap {
+  display: flex;
+  flex-direction: column;
   max-width: 78%;
+  min-width: 0;
+}
+
+.cm-row.cm-user .cm-bubble-wrap {
+  align-items: flex-end;
+}
+
+.cm-sender {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--cm-muted);
+  margin: 0 0 3px 4px;
+}
+
+.cm-bubble {
+  max-width: 100%;
   padding: 10px 14px;
   border-radius: 16px;
   font-size: 13px;
@@ -279,6 +297,132 @@ body {
   cursor: pointer;
 }
 
+/* A human (the seller, from the Inbox) — same side as the bot, marked with an accent edge. */
+.cm-bubble.cm-agent {
+  box-shadow: inset 2px 0 0 var(--cm-primary);
+}
+
+.cm-avatar-agent {
+  background: color-mix(in srgb, var(--cm-primary) 18%, var(--cm-card-2));
+}
+
+.cm-system-note {
+  align-self: center;
+  max-width: 34ch;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--cm-card);
+  border: 1px solid var(--cm-line);
+  color: var(--cm-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* Notification / install strip under the header (see NotifyStrip). */
+.cm-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 16px;
+  border-bottom: 1px solid var(--cm-line);
+  background: var(--cm-card);
+  font-size: 12px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.cm-strip.is-urgent {
+  background: color-mix(in srgb, var(--cm-primary) 14%, var(--cm-card));
+  border-bottom-color: color-mix(in srgb, var(--cm-primary) 35%, transparent);
+}
+
+.cm-strip-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--cm-text);
+}
+
+.cm-strip-error {
+  color: var(--cm-bad);
+}
+
+.cm-inline-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin: 0 3px;
+}
+
+.cm-strip-btn {
+  flex-shrink: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(180deg, var(--cm-primary-2), var(--cm-primary));
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cm-strip-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cm-strip-close {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cm-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* The installable app (/c/[publicKey]): full-screen, so respect the notch/status bar, and make
+   room in the header for the notifications bell. */
+.cm-standalone {
+  position: relative;
+}
+
+.cm-standalone .cm-header {
+  padding-top: calc(14px + env(safe-area-inset-top));
+  padding-right: 60px;
+}
+
+.cm-bell {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--cm-line);
+  background: var(--cm-card-2);
+  color: var(--cm-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cm-bell.is-on {
+  color: var(--cm-primary);
+  border-color: color-mix(in srgb, var(--cm-primary) 40%, transparent);
+}
+
+.cm-bell:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .cm-log::-webkit-scrollbar {
   width: 6px;
 }
@@ -287,45 +431,10 @@ body {
   border-radius: 999px;
 }
 
-/* Platform-styled presets (WhatsApp / Telegram) — set via Bot.theme, independent of
+/* Platform-styled presets (Telegram) — set via Bot.theme, independent of
    --cm-primary. These override header/background/bubble colors with each app's real dark-mode
    palette and a faint tiled doodle/node pattern behind the log, since "identical a bit" was the
    ask — the rest of the widget (avatar mark, typing dots) still follows the owner's accent. */
-
-.cm-app[data-cm-theme="whatsapp"] .cm-header {
-  background: #202c33;
-  border-bottom-color: rgba(255, 255, 255, 0.04);
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-log {
-  background-color: #0b141a;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='220'%20height='220'%3E%3Cg%20fill='none'%20stroke='rgba(255,255,255,0.045)'%20stroke-width='1.5'%3E%3Ccircle%20cx='28'%20cy='34'%20r='9'/%3E%3Cpath%20d='M88%2044%20q10%20-20%2020%200%20q10%2020%20-20%200z'/%3E%3Ccircle%20cx='152'%20cy='92'%20r='6'/%3E%3Cpath%20d='M42%20152%20q15%20-10%2025%205'/%3E%3Ccircle%20cx='190'%20cy='172'%20r='8'/%3E%3Cpath%20d='M168%2018%20q8%20-14%2016%200'/%3E%3Ccircle%20cx='60'%20cy='100'%20r='4'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 220px 220px;
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-bubble.cm-user {
-  background: #005c4b;
-  border-bottom-right-radius: 3px;
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-bubble.cm-bot {
-  background: #1f2c34;
-  border-bottom-left-radius: 3px;
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-inputbar {
-  background: #1a2329;
-  border-top-color: rgba(255, 255, 255, 0.04);
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-inputrow {
-  background: #2a3942;
-  border-color: transparent;
-}
-
-.cm-app[data-cm-theme="whatsapp"] .cm-send {
-  background: #005c4b;
-}
 
 .cm-app[data-cm-theme="telegram"] .cm-header {
   background: #17212b;

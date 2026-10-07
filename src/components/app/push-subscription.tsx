@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CommsBellIcon } from "@/components/icons";
 import { subscribeToPush, unsubscribeFromPush } from "@/lib/actions/push";
+import { ensurePushSubscription, isIos, isPushSupported, isStandalone, serviceWorkerUrl } from "@/lib/push/client";
 import type { PushDiagnostics } from "@/lib/push/send";
 
 function describeTestResult(result: PushDiagnostics): string {
@@ -29,25 +30,6 @@ function describeTestResult(result: PushDiagnostics): string {
   return `${fcm}\n${web}`;
 }
 
-/** web-push's applicationServerKey wants raw bytes, not the base64url string VAPID keys are
- * normally shared as. */
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  let rawData: string;
-  try {
-    rawData = atob(base64);
-  } catch {
-    // atob's own error ("The string to be decoded is not correctly encoded") doesn't point
-    // anywhere near the actual fix — this does, since a bad copy-paste of the env var's value
-    // (quotes, extra whitespace) is by far the most common way to get here.
-    throw new Error(
-      "NEXT_PUBLIC_VAPID_PUBLIC_KEY isn't valid base64 — check the value in Vercel for stray quotes or whitespace.",
-    );
-  }
-  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
-}
-
 /** Row inside NotificationsMenu's dropdown that turns browser push on/off for this device —
  * handoffs and new inbox messages (see src/lib/push/send.ts for what triggers a send). Renders
  * nothing when the browser doesn't support the Push API, or NEXT_PUBLIC_VAPID_PUBLIC_KEY isn't
@@ -60,34 +42,43 @@ export function PushSubscriptionToggle() {
   const [testResult, setTestResult] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
 
+  const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
+
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) {
+    if (!isPushSupported()) {
+      // iOS only exposes the Push API to a home-screen app — say so rather than hiding the row.
+      if (isIos() && !isStandalone()) setIosNeedsInstall(true);
       return;
     }
     setSupported(true);
 
     navigator.serviceWorker
-      .register("/sw.js")
+      .register(serviceWorkerUrl("/sw.js"), { updateViaCache: "none" })
       .then(async (registration) => {
+        void registration.update().catch(() => undefined);
         const existing = await registration.pushManager.getSubscription();
-        setSubscribed(Boolean(existing));
+        if (!existing || Notification.permission !== "granted") {
+          setSubscribed(false);
+          return;
+        }
+        // Self-heal on every load: re-send the current subscription (re-creating it first if it
+        // was made with an old VAPID key), so a subscription the browser rotated or the server
+        // pruned starts working again without the seller having to notice anything was wrong.
+        const subscription = await ensurePushSubscription(registration);
+        await subscribeToPush(subscription);
+        setSubscribed(true);
       })
-      .catch((error) => console.error("[push] service worker registration failed", error));
+      .catch((error) => console.error("[push] service worker registration/re-sync failed", error));
   }, []);
 
   async function handleToggle() {
-    // .trim() guards against a stray trailing newline or leading/trailing whitespace from
-    // however the env var's value was pasted in — atob() throws on anything that isn't valid
-    // base64, and whitespace is the single most common way a copy-paste introduces that.
-    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
-    if (!publicKey || busy) return;
+    if (busy) return;
     setBusy(true);
     setToggleError(null);
 
     try {
-      const registration = await navigator.serviceWorker.ready;
-
       if (subscribed) {
+        const registration = await navigator.serviceWorker.ready;
         const existing = await registration.pushManager.getSubscription();
         if (existing) {
           await unsubscribeFromPush(existing.endpoint);
@@ -109,23 +100,21 @@ export function PushSubscriptionToggle() {
         return;
       }
 
+      // Asked before any other await — Safari only shows the prompt when it's requested directly
+      // from the tap itself.
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
         setToggleError("Notification permission wasn't granted.");
         return;
       }
 
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
-      });
-      const json = subscription.toJSON();
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-        setToggleError("Browser returned an incomplete push subscription.");
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await ensurePushSubscription(registration);
+      const result = await subscribeToPush(subscription);
+      if (result.error) {
+        setToggleError(result.error);
         return;
       }
-
-      await subscribeToPush({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } });
       setSubscribed(true);
     } catch (error) {
       console.error("[push] toggle failed", error);
@@ -155,6 +144,14 @@ export function PushSubscriptionToggle() {
     }
   }
 
+  if (iosNeedsInstall) {
+    return (
+      <p className="px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+        To get push notifications on iPhone/iPad: tap Share → Add to Home Screen, then open Chatmeo from
+        your home screen and turn them on here.
+      </p>
+    );
+  }
   if (!supported) return null;
 
   return (

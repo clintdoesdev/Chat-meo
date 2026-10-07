@@ -24,7 +24,7 @@ private enum class HomeTab { INBOX, BOTS }
 /** The signed-in landing screen — a bottom-nav shell over Inbox (the reason someone would reach
  * for this on their phone: replying to a customer, checking a "Needs a human" alert) and Bots
  * (a lighter-weight list; anything beyond viewing bot names/status still happens on the web app
- * for now — see the "Follow-up" tasks for Flow Studio/Settings/WhatsApp connect/Python Bot). */
+ * for now — see the "Follow-up" tasks for Flow Studio/Settings/Python Bot). */
 @Composable
 fun HomeScreen(onOpenConversation: (String) -> Unit) {
     var tab by remember { mutableStateOf(HomeTab.INBOX) }

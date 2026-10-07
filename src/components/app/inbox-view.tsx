@@ -16,7 +16,6 @@ import {
   ActionsTrashIcon,
   ActionsUndoIcon,
   AnimatedSpinnerIcon,
-  ChannelsWhatsappIcon,
   ChannelsWidgetIcon,
   CommsSendIcon,
   CommsUserIcon,
@@ -51,8 +50,8 @@ import { getLinkPreview, type LinkPreviewData } from "@/lib/actions/link-preview
 import { mediaPreview, type MessageContentTypeDto } from "@/lib/message-preview";
 import { timeAgo } from "@/lib/time";
 
-// WhatsApp's own quick-reaction set — matches what its picker offers, so the seller's reaction
-// options look native rather than invented.
+// A familiar quick-reaction set, so the seller's reaction options look native rather than
+// invented.
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 const FIRST_URL_PATTERN = /https?:\/\/[^\s<>"']+/i;
@@ -73,7 +72,7 @@ export type { ConversationSummary };
 // How often the conversation list and an open conversation's transcript re-fetch from the
 // server, so an incoming message shows up without the seller having to reload — plain polling
 // rather than a websocket/SSE channel, consistent with the rest of this app's beta-scale "keep
-// it simple" approach (see run-whatsapp-turn.ts's own no-queue reasoning). Skipped while the tab
+// it simple" approach (no queue/websocket infrastructure). Skipped while the tab
 // is hidden (see the `document.hidden` checks below) so a backgrounded Inbox tab doesn't spend a
 // request every few seconds for nothing.
 const LIST_POLL_MS = 6000;
@@ -84,7 +83,7 @@ const BASE_TITLE = "Inbox — Chatmeo";
 // read history (matches how every mainstream messaging app behaves).
 const NEAR_BOTTOM_PX = 80;
 // How far (px) a touch-swipe on a message has to travel before releasing it counts as "reply to
-// this", rather than snapping back — matches WhatsApp's own swipe-to-reply gesture. Capped at
+// this", rather than snapping back — matches the familiar swipe-to-reply gesture of messaging apps. Capped at
 // SWIPE_MAX_PX so the row can't be dragged further than the reply icon needs to fully reveal.
 const SWIPE_REPLY_THRESHOLD_PX = 44;
 const SWIPE_MAX_PX = 64;
@@ -175,29 +174,16 @@ function StatusBadge({ status }: { status: ConversationSummary["status"] }) {
   );
 }
 
-// Distinguishes a live WhatsApp conversation from a widget "web preview" one — both land in the
-// same Inbox, so without this the visitorId alone (a phone number vs. a "preview-…" test id) was
-// the only tell, easy to miss at a glance.
-function ChannelBadge({ channel }: { channel: ConversationSummary["channel"] }) {
-  const isWhatsApp = channel === "WHATSAPP";
-  return (
-    <span
-      className={`flex flex-shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10.5px] font-semibold ${
-        isWhatsApp ? "border-ok/30 bg-ok/10 text-ok" : "border-line-2 bg-card-2 text-muted"
-      }`}
-    >
-      {isWhatsApp ? <ChannelsWhatsappIcon size={10} /> : <ChannelsWidgetIcon size={10} />}
-      {isWhatsApp ? "WhatsApp" : "Web preview"}
-    </span>
-  );
-}
-
 export function InboxView({
   conversations: initialConversations,
   folders: initialFolders,
+  initialConversationId = null,
 }: {
   conversations: ConversationSummary[];
   folders: FolderSummary[];
+  /** From the Inbox's `?c=` query param — set by a push notification's deep link (see
+   * public/sw.js), so tapping "New message from …" lands straight in that conversation. */
+  initialConversationId?: string | null;
 }) {
   const [conversations, setConversations] = useState(initialConversations);
   const [folders, setFolders] = useState(initialFolders);
@@ -323,6 +309,11 @@ export function InboxView({
     return () => clearInterval(interval);
   }, [activeId]);
 
+  useEffect(() => {
+    if (initialConversationId) void openConversation(initialConversationId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deep link is consumed once, on mount
+  }, [initialConversationId]);
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
@@ -440,7 +431,7 @@ export function InboxView({
   }
 
   // Touch-only (see the pointerType guard in the row's handlers below) swipe-to-reply — desktop
-  // gets the hover action row instead, matching how WhatsApp Web itself splits the two.
+  // gets the hover action row instead, matching how desktop messaging apps split the two.
   function handleSwipeMove(message: DetailMessage, clientX: number) {
     if (swipeStartRef.current?.id !== message.id) return;
     const dx = Math.max(0, Math.min(SWIPE_MAX_PX, clientX - swipeStartRef.current.x));
@@ -478,7 +469,7 @@ export function InboxView({
 
     const quoting = replyingTo;
 
-    // Optimistic: shows up instantly instead of waiting on the round trip (WhatsApp send +
+    // Optimistic: shows up instantly instead of waiting on the round trip (server write +
     // DB write) — rolled back below if the send actually fails.
     const optimisticId = `optimistic-${Date.now()}`;
     setDetail((prev) =>
@@ -853,15 +844,9 @@ export function InboxView({
             >
               <span
                 className="relative flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-full"
-                style={{
-                  background: conversation.channel === "WHATSAPP" ? "rgba(78,216,142,.15)" : "rgba(255,92,22,.15)",
-                }}
+                style={{ background: "rgba(255,92,22,.15)" }}
               >
-                {conversation.channel === "WHATSAPP" ? (
-                  <ChannelsWhatsappIcon size={17} className="text-ok" />
-                ) : (
-                  <ChannelsWidgetIcon size={17} className="text-orange-2" />
-                )}
+                <ChannelsWidgetIcon size={17} className="text-orange-2" />
                 {unread && (
                   <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-orange-2" />
                 )}
@@ -887,7 +872,6 @@ export function InboxView({
               </div>
               <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
                 <div className="flex items-center gap-1.5">
-                  <ChannelBadge channel={conversation.channel} />
                   <StatusBadge status={conversation.status} />
                 </div>
                 <span className="text-[11px] text-muted">{timeAgo(conversation.lastMessageAt)}</span>
@@ -932,7 +916,6 @@ export function InboxView({
         {detail && (
           <div className="flex flex-wrap items-center justify-between gap-y-1.5 border-b border-line px-4 py-2.5">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <ChannelBadge channel={detail.channel} />
               <StatusBadge status={detail.status} />
               {detail.blocked && (
                 <span className="flex-shrink-0 rounded-full border border-bad/30 bg-bad/10 px-[11px] py-1 text-[11px] font-semibold text-bad">
@@ -1072,7 +1055,6 @@ export function InboxView({
                     message={item.message}
                     isMine={item.message.role !== "USER"}
                     visitorId={detail.visitorId}
-                    channel={detail.channel}
                     starring={starringId === item.message.id}
                     deleting={deletingMessageId === item.message.id}
                     reacting={reactingId === item.message.id}
@@ -1210,23 +1192,6 @@ export function InboxView({
   );
 }
 
-// Tick glyphs for MessageTicks below — a plain check for sent/delivered, a slightly bolder pair
-// for delivered, and the same pair in blue for read, matching WhatsApp Web's own convention
-// closely enough to read instantly to anyone who's used WhatsApp.
-function MessageTicks({ status }: { status: DetailMessage["deliveryStatus"] }) {
-  if (!status || status === "FAILED") {
-    return status === "FAILED" ? <span className="text-[10px] text-bad">Not delivered</span> : null;
-  }
-  const doubled = status === "DELIVERED" || status === "READ";
-  const colorClass = status === "READ" ? "text-[#53bdeb]" : "text-white/60";
-  return (
-    <span className={`inline-flex items-center ${colorClass}`} aria-label={status.toLowerCase()}>
-      <ActionsCheckIcon size={11} />
-      {doubled && <ActionsCheckIcon size={11} className="-ml-[7px]" />}
-    </span>
-  );
-}
-
 // One message bubble, plus its swipe-to-reply gesture (touch) and hover action row (Reply, React,
 // Star, Copy, Forward, Delete — desktop's equivalent of a right-click/long-press context menu).
 // `isMine` covers both AGENT and BOT — from the seller's point of view in their own Inbox, the
@@ -1236,7 +1201,6 @@ function MessageRow({
   message,
   isMine,
   visitorId,
-  channel,
   starring,
   deleting,
   reacting,
@@ -1257,7 +1221,6 @@ function MessageRow({
   message: DetailMessage;
   isMine: boolean;
   visitorId: string;
-  channel: "WHATSAPP" | "WEB";
   starring: boolean;
   deleting: boolean;
   reacting: boolean;
@@ -1393,25 +1356,18 @@ function MessageRow({
             </div>
           )}
 
-          {isMine && channel === "WHATSAPP" && message.deliveryStatus && (
-            <div className="flex justify-end px-3.5 pb-1.5">
-              <MessageTicks status={message.deliveryStatus} />
-            </div>
-          )}
-
           {message.starred && (
             <span className="absolute -top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#161616]">
               <ActionsStarIcon size={9} filled className="text-orange-2" />
             </span>
           )}
-          {(message.customerReaction || message.agentReaction) && (
+          {message.agentReaction && (
             <span
               className={`absolute -bottom-2 flex items-center gap-0.5 rounded-full border border-line-2 bg-[#161616] px-1 py-0.5 text-[10px] ${
                 isMine ? "left-1.5" : "right-1.5"
               }`}
             >
-              {message.customerReaction && <span>{message.customerReaction}</span>}
-              {message.agentReaction && <span>{message.agentReaction}</span>}
+              <span>{message.agentReaction}</span>
             </span>
           )}
         </div>
@@ -1909,13 +1865,9 @@ function ForwardMessageModal({
                   >
                     <span
                       className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
-                      style={{ background: c.channel === "WHATSAPP" ? "rgba(78,216,142,.15)" : "rgba(255,92,22,.15)" }}
+                      style={{ background: "rgba(255,92,22,.15)" }}
                     >
-                      {c.channel === "WHATSAPP" ? (
-                        <ChannelsWhatsappIcon size={14} className="text-ok" />
-                      ) : (
-                        <ChannelsWidgetIcon size={14} className="text-orange-2" />
-                      )}
+                      <ChannelsWidgetIcon size={14} className="text-orange-2" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium text-text">{c.botName}</span>

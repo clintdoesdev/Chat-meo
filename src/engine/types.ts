@@ -135,7 +135,7 @@ export type HandoffNode = {
   type: "handoff";
   /** `note` is an internal note for your team about why this handoff happened — it's never
    * shown to the customer, who always sees the fixed handoff message (see executor.ts).
-   * `delaySeconds` pauses that fixed message (web widget only — WhatsApp never shows one). */
+   * `delaySeconds` pauses that fixed message (web widget only). */
   data: { note?: string; delaySeconds?: number };
 };
 
@@ -230,7 +230,7 @@ export type EngineOutput = {
    * AI/Reply node that's already in its rules-only "locked" phase — see EngineState.logicLocked)
    * and matched none of its rules, so nothing got sent back. A per-turn signal, not persisted
    * state — unlike a HANDOFF transition, the conversation stays open and the engine keeps trying
-   * on the visitor's next message, but the caller (run-turn.ts / run-whatsapp-turn.ts) still
+   * on the visitor's next message, but the caller (run-turn.ts) still
    * needs to know "the bot had nothing to say this turn" so it can notify the seller to reply
    * manually, every time it happens rather than only once. */
   unmatchedMessage?: boolean;
@@ -258,8 +258,7 @@ export type LoggerDep = {
 };
 
 /** Where this turn is running. The handoff node's customer-facing message only makes sense on
- * our own hosted widget — webhook-delivered channels (e.g. WhatsApp) handle their own
- * agent-handoff UX, so the engine stays silent there and just flips the conversation status.
+ * our own hosted widget — webhook-delivered channels handle their own agent-handoff UX, so the engine stays silent there and just flips the conversation status.
  * Missing/omitted defaults to "web" for callers (and existing tests) that predate channels. */
 export type EngineChannel = "web" | "webhook";
 

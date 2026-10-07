@@ -1,10 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import { auth } from "@/auth";
 import { BotsPanel } from "@/components/app/bots-panel";
 import { StatCard } from "@/components/app/stat-card";
-import { WhatsAppConnectRedirectHandler } from "@/components/app/whatsapp-connect-redirect-handler";
 import { NavBotsIcon, NavInboxIcon, NodesMessageIcon, StatusSuccessIcon } from "@/components/icons";
 import { prisma } from "@/lib/prisma";
 import { getOverviewStatsForUser } from "@/lib/stats-queries";
@@ -32,10 +30,6 @@ export default async function OverviewPage() {
 
   return (
     <div>
-      <Suspense fallback={null}>
-        <WhatsAppConnectRedirectHandler />
-      </Suspense>
-
       <div className="mb-[22px]">
         <h1 className="text-[22px] font-bold tracking-tight">Overview</h1>
         <p className="mt-0.5 text-[12.5px] text-muted">

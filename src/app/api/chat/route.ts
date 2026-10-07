@@ -63,7 +63,8 @@ export async function POST(request: NextRequest) {
     if (result.kind === "not_found") {
       return NextResponse.json({ error: "Bot not found." }, { status: 404, headers: cors });
     }
-    return NextResponse.json({ replies: result.replies, status: result.status }, { headers: cors });
+    const replies = result.kind === "success" ? result.replies : [];
+    return NextResponse.json({ replies, status: result.status }, { headers: cors });
   }
 
   const stream = new ReadableStream<Uint8Array>({
@@ -76,7 +77,8 @@ export async function POST(request: NextRequest) {
         if (result.kind === "not_found") {
           controller.enqueue(sseFrame({ type: "error", error: "Bot not found." }));
         } else {
-          controller.enqueue(sseFrame({ type: "done", replies: result.replies, status: result.status }));
+          const replies = result.kind === "success" ? result.replies : [];
+          controller.enqueue(sseFrame({ type: "done", replies, status: result.status }));
         }
       } catch (error) {
         console.error("[api/chat] streaming turn failed", error);

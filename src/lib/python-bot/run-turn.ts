@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { runPythonBotCode } from "./sandbox";
 import type { PythonBotMessage } from "./types";
 
-// Mirrors run-turn.ts's/run-whatsapp-turn.ts's constant of the same name.
+// Mirrors run-turn.ts's constant of the same name.
 const MAX_HISTORY_MESSAGES = 12;
 
 export type PythonBotTurnResult = {
@@ -17,7 +17,7 @@ export type PythonBotTurnResult = {
 
 /**
  * Runs one turn of a bot's Python Bot mode against an already-resolved Conversation row — the
- * caller (runChatTurn / runWhatsAppTurn / the Studio's test action) owns finding-or-creating the
+ * caller (runChatTurn / the Studio's test action) owns finding-or-creating the
  * conversation and persisting the inbound Message row, exactly as it already does for the Flow
  * graph path; this owns everything specific to Python Bot: building the history the script sees,
  * invoking the sandbox, and persisting the result (pythonState, conversation status,

@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   title: "Chatmeo — Intelligent Chatbots. Powered by Meo.",
   description:
     "Chatmeo is a visual chatbot builder. Design flows, drop in AI, and ship bots your visitors actually want to talk to.",
+  manifest: "/chatmeo.webmanifest",
+  icons: { apple: "/icons/app/180" },
+  appleWebApp: { capable: true, title: "Chatmeo", statusBarStyle: "black-translucent" },
 };
 
 export default function RootLayout({

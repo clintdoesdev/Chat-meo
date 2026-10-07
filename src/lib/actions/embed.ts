@@ -27,7 +27,7 @@ function newPublicKey(): string {
   return `pk_${randomBytes(18).toString("base64url")}`;
 }
 
-export type WidgetTheme = "DEFAULT" | "WHATSAPP" | "TELEGRAM";
+export type WidgetTheme = "DEFAULT" | "TELEGRAM";
 
 export type EmbedConfig = {
   name: string;

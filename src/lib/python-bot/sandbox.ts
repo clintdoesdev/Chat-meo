@@ -4,8 +4,7 @@ import type { PythonBotInput, PythonBotRunResult } from "./types";
 // Applied both as the sandbox's own code-execution timeout (passed to runCode, so E2B itself
 // kills a hung/looping script) and, with headroom added, as an outer guard around the whole
 // call in case sandbox creation itself hangs — see runPythonBotCode's Promise.race below.
-// 30s is generous for a chat reply but this only ever runs backgrounded (WhatsApp, via after())
-// or, for the widget, is what the visitor is already waiting on regardless of how the flow graph
+// 30s is generous for a chat reply but it's what the visitor is already waiting on regardless of how the flow graph
 // would have replied — the tradeoff for handing a bot owner a real Python runtime instead of the
 // graph's own AI/webhook nodes (which use much tighter budgets, see WEBHOOK_TIMEOUT_MS).
 const SANDBOX_RUN_TIMEOUT_MS = 30_000;

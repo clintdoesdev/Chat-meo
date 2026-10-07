@@ -61,19 +61,6 @@ export function ActionsTrashIcon({ size = 16, color = "#f5f5f5" }: IconProps) {
   );
 }
 
-export function ChannelsWhatsappIcon({ size = 16, color = "#f5f5f5" }: IconProps) {
-  return (
-    <Svg viewBox="0 0 64 64" width={size} height={size}>
-      <Path
-        fill={color}
-        fillRule="evenodd"
-        d="M32 5a27 27 0 0 1 0 54c-4.9 0-9.6-1.3-13.6-3.7L7.2 58.4c-1.6.4-3-1-2.6-2.6l3.1-11.2A27 27 0 0 1 32 5Zm-9.3 14.6c-1.6 1.6-2.2 3.9-1.3 6 1.8 4.8 4.7 9.3 8.4 13 3.7 3.7 8.2 6.6 13 8.4 2.1.9 4.4.3 6-1.3l2-2c1.6-1.6 1.5-4.2-.3-5.7l-3-2.4c-1.5-1.3-3.8-1.2-5.2.1l-1.8 1.7c-2.5-1-5.9-4.4-6.9-6.9l1.7-1.8c1.3-1.4 1.4-3.7.1-5.2l-2.4-3c-1.5-1.8-4.1-1.9-5.7-.3l-2 2Z"
-        transform="translate(0 -1)"
-      />
-    </Svg>
-  );
-}
-
 export function ChannelsWidgetIcon({ size = 16, color = "#f5f5f5" }: IconProps) {
   return (
     <Svg viewBox="0 0 64 64" width={size} height={size}>
@@ -162,9 +149,9 @@ export function NavSettingsIcon({ size = 16, color = "#f5f5f5" }: IconProps) {
   );
 }
 
-/** Not in the web icon set. The web app can show a saved contact's real name, but a WhatsApp
- * conversation's visitorId is always just the customer's raw phone number — Avatar falls back to
- * this generic contact silhouette instead of slicing that number into fake "initials" for it. */
+/** Not in the web icon set. A customer conversation's visitorId is a generated identifier, so
+ * Avatar falls back to this generic contact silhouette instead of slicing it into fake
+ * "initials". */
 export function ActionsContactIcon({ size = 16, color = "#f5f5f5" }: IconProps) {
   return (
     <Svg viewBox="0 0 64 64" width={size} height={size}>

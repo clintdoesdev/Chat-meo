@@ -202,7 +202,7 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
       )}
       {enabled && (
         <p className="mb-4 rounded-lg border border-orange-2/30 bg-orange/10 px-3 py-2 text-[11.5px] leading-relaxed text-text">
-          Every incoming message (widget and WhatsApp) is now handed straight to this script —
+          Every incoming message is now handed straight to this script —
           the Flow Studio graph is skipped entirely for this bot.
         </p>
       )}

@@ -21,7 +21,7 @@ export type PythonBotConfig = {
   lastError: string | null;
   lastRunAt: string | null;
   /** False when E2B_API_KEY isn't set on this deployment — the Studio page shows a "not
-   * configured" state (same convention as WhatsAppConnectConfig.configured) instead of letting
+   * configured" state instead of letting
    * the owner enable a mode that can only ever fail. */
   sandboxConfigured: boolean;
 };

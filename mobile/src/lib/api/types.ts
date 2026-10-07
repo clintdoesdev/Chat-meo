@@ -51,7 +51,6 @@ export type ConversationDto = {
   archived: boolean;
   blocked: boolean;
   folderId?: string | null;
-  channel: "WHATSAPP" | "WEB";
   // True when the last message is from the customer and the seller hasn't opened this
   // conversation since — see Conversation.lastReadAt's schema doc comment on the server.
   unread: boolean;
@@ -87,9 +86,7 @@ export type MessageDto = {
   // is a reply to another one still around (see ConversationDetail["messages"][number].replyTo's
   // doc comment on the web side).
   replyTo?: QuotedMessageDto | null;
-  customerReaction?: string | null;
   agentReaction?: string | null;
-  deliveryStatus?: string | null;
   forwarded: boolean;
 };
 
@@ -101,7 +98,6 @@ export type ConversationDetailDto = {
   archived: boolean;
   blocked: boolean;
   folderId?: string | null;
-  channel: "WHATSAPP" | "WEB";
   botName: string;
   botSlug: string;
   messages: MessageDto[];
@@ -145,16 +141,4 @@ export type OverviewStatsResponse = {
   messagesTrend: Trend | null;
   messagesSpark: number[];
   chatsStarted: ChatsStartedBuckets;
-};
-
-export type WhatsAppConnectionDto = {
-  status: "CONNECTED" | "DISCONNECTED" | "TOKEN_EXPIRED" | "BANNED";
-  isActive: boolean;
-  displayPhoneNumber: string;
-  connectedAt: string;
-};
-
-export type WhatsAppConnectConfigResponse = {
-  configured: boolean;
-  connection: WhatsAppConnectionDto | null;
 };

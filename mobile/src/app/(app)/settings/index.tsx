@@ -1,10 +1,8 @@
 import Constants from "expo-constants";
-import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
-import { ChannelsWhatsappIcon } from "@/components/icons";
 import { sendTestPush as sendTestPushRequest, type PushTestResult } from "@/lib/api/endpoints";
 import type { PushTestResponse } from "@/lib/api/types";
 import {
@@ -163,7 +161,6 @@ function NotificationsCard() {
 }
 
 export default function SettingsScreen() {
-  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const [confirmVisible, setConfirmVisible] = useState(false);
@@ -188,17 +185,6 @@ export default function SettingsScreen() {
           )}
 
           <NotificationsCard />
-
-          <Pressable style={styles.linkCard} onPress={() => router.push("/settings/whatsapp")}>
-            <View style={styles.linkIconBadge}>
-              <ChannelsWhatsappIcon size={16} color="#25D366" />
-            </View>
-            <View style={styles.linkTextWrap}>
-              <Text style={styles.linkTitle}>WhatsApp channels</Text>
-              <Text style={styles.linkSubtitle}>Connect, pause, or disconnect a bot&apos;s WhatsApp number</Text>
-            </View>
-            <Text style={styles.linkChevron}>›</Text>
-          </Pressable>
 
           <Pressable style={styles.signOutButton} onPress={() => setConfirmVisible(true)}>
             <Text style={styles.signOutText}>Sign out</Text>
@@ -337,43 +323,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fontFamily.regular,
     fontSize: 12.5,
-  },
-  linkCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: spacing.lg,
-  },
-  linkIconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "rgba(37,211,102,0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  linkTextWrap: {
-    flex: 1,
-    gap: 2,
-  },
-  linkTitle: {
-    color: colors.text,
-    fontFamily: fontFamily.semiBold,
-    fontSize: 14,
-  },
-  linkSubtitle: {
-    color: colors.muted,
-    fontFamily: fontFamily.regular,
-    fontSize: 11.5,
-    lineHeight: 15,
-  },
-  linkChevron: {
-    color: colors.muted,
-    fontSize: 20,
   },
   signOutButton: {
     alignItems: "center",

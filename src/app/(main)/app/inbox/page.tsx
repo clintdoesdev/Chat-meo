@@ -11,7 +11,8 @@ export const metadata: Metadata = {
   title: "Inbox — Chatmeo",
 };
 
-export default async function InboxPage() {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
+  const { c: initialConversationId } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/signin");
 
@@ -48,7 +49,7 @@ export default async function InboxPage() {
         </p>
       </div>
 
-      <InboxView conversations={summaries} folders={folders} />
+      <InboxView conversations={summaries} folders={folders} initialConversationId={initialConversationId ?? null} />
     </div>
   );
 }

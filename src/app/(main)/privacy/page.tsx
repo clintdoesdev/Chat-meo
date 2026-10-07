@@ -13,7 +13,7 @@ const TOC = [
   { id: "collect", label: "Information we collect" },
   { id: "use", label: "How we use it" },
   { id: "ai", label: "AI providers & message content" },
-  { id: "whatsapp", label: "WhatsApp Business Platform" },
+  { id: "notifications", label: "Push notifications" },
   { id: "share", label: "Who we share data with" },
   { id: "retain", label: "Retention & deletion" },
   { id: "security", label: "Security" },
@@ -88,7 +88,7 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-[760px] px-[22px] py-14">
         <div className="mb-8 flex items-center justify-between gap-3">
           <span className="rounded-full border border-line-2 bg-card-2 px-3 py-1 text-[11.5px] font-semibold text-muted [font-variant-numeric:tabular-nums]">
-            Effective August 9, 2026 · v1.0
+            Effective October 7, 2026 · v1.1
           </span>
         </div>
 
@@ -112,8 +112,8 @@ export default function PrivacyPolicyPage() {
           <ul className="flex flex-col gap-2.5">
             {[
               "We store your account, bot configuration, and conversation history for as long as your account is active.",
-              "Message content is sent to an AI provider (xAI or OpenRouter) to generate bot replies, and to Meta's WhatsApp Business Platform to deliver and receive WhatsApp messages.",
-              "WhatsApp access tokens are encrypted at rest and deleted the moment you disconnect a number.",
+              "Message content is sent to an AI provider (xAI or OpenRouter) to generate bot replies.",
+              "Push notifications are opt-in, per device, and can be turned off at any time.",
               "We don't sell personal information, to anyone, ever.",
             ].map((line) => (
               <li key={line} className="flex items-start gap-2.5 text-[14px] leading-relaxed">
@@ -155,7 +155,7 @@ export default function PrivacyPolicyPage() {
               <li>
                 <strong className="text-text">End users</strong> — the customers, visitors, or
                 contacts who chat with a bot built on Chatmeo, whether through an embedded
-                website widget or a connected WhatsApp number.
+                website widget or the business&apos;s chat link (which can be installed as an app).
               </li>
             </ul>
             <p>
@@ -176,10 +176,6 @@ export default function PrivacyPolicyPage() {
                   "Bot configuration",
                   "Flows, prompts, welcome messages, uploaded knowledge-base documents, branding/theme choices",
                 ],
-                [
-                  "WhatsApp connection",
-                  "WhatsApp Business Account ID, phone number ID, display phone number, an encrypted long-lived access token",
-                ],
                 ["Usage", "Conversation counts, message volume, login activity, feature usage"],
                 [
                   "Security",
@@ -196,8 +192,8 @@ export default function PrivacyPolicyPage() {
                   "Messages sent to and received from the bot, and a per-visitor or per-contact identifier used to keep a conversation's history together",
                 ],
                 [
-                  "WhatsApp identifiers",
-                  "If messaging via WhatsApp: your WhatsApp ID (phone number) and the message timestamps Meta provides",
+                  "Notification subscription",
+                  "If you turn on notifications: the push address your browser or device issues, so replies can reach you while the chat is closed",
                 ],
                 [
                   "Widget technical data",
@@ -240,40 +236,25 @@ export default function PrivacyPolicyPage() {
             </p>
           </Section>
 
-          <Section id="whatsapp" num="05" title="WhatsApp Business Platform">
-            <p>Connecting a bot to WhatsApp uses Meta&apos;s Embedded Signup flow. When an account holder connects a number:</p>
+          <Section id="notifications" num="05" title="Push notifications">
+            <p>
+              Both account holders and end users can turn on notifications for a device. When you
+              do, your browser or device gives Chatmeo a push address, which we store only to send
+              you notifications about your own conversations — a new message or a reply.
+            </p>
             <ul>
+              <li>Notifications are opt-in and per device; nothing is sent until you allow it.</li>
               <li>
-                Chatmeo receives a long-lived access token from Meta, which is{" "}
-                <strong className="text-text">encrypted at rest</strong> and used only to send
-                messages and manage the webhook subscription for that number.
+                Notifications are delivered through your browser or device maker&apos;s push service
+                (for example Google, Apple, or Mozilla), which carries the notification text to your
+                device.
               </li>
               <li>
-                Inbound WhatsApp messages arrive through Meta&apos;s webhook platform; Chatmeo
-                verifies each delivery is genuinely from Meta before processing it.
-              </li>
-              <li>
-                Automated replies are only sent within the messaging window Meta&apos;s platform
-                allows (currently 24 hours from the customer&apos;s last message) — outside that
-                window, we don&apos;t attempt to send one.
-              </li>
-              <li>
-                An account holder can pause automated replies at any time without affecting the
-                underlying Meta connection, or fully disconnect — which revokes Chatmeo&apos;s
-                access with Meta and immediately deletes the stored token.
+                Turning notifications off — in the chat, or in your browser or phone settings —
+                stops them; a push address the push service reports as no longer valid is deleted
+                automatically.
               </li>
             </ul>
-            <p>
-              Meta&apos;s own{" "}
-              <a href="https://www.whatsapp.com/legal/business-policy/" target="_blank" rel="noopener noreferrer">
-                WhatsApp Business Policy
-              </a>{" "}
-              and{" "}
-              <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer">
-                Meta Privacy Policy
-              </a>{" "}
-              also apply to how Meta handles data in transit through WhatsApp.
-            </p>
           </Section>
 
           <Section id="share" num="06" title="Who we share data with">
@@ -285,7 +266,7 @@ export default function PrivacyPolicyPage() {
             <Table
               head={["Provider", "Purpose"]}
               rows={[
-                ["Meta / WhatsApp Business Platform", "Sending and receiving WhatsApp messages you've connected"],
+                ["Browser & device push services", "Delivering notifications you've turned on"],
                 ["xAI / OpenRouter", "Generating AI bot replies"],
                 ["Resend", "Transactional email (verification, password reset, notifications)"],
                 ["Database & hosting infrastructure", "Storing and serving the application and its data"],
@@ -304,7 +285,6 @@ export default function PrivacyPolicyPage() {
                 Conversation history is retained so account holders can review it in their
                 inbox, until the account holder deletes it or closes their account.
               </li>
-              <li>A WhatsApp access token is deleted immediately on disconnect — not just deactivated.</li>
               <li>
                 Account holders can request deletion of their account and associated data by
                 contacting us <a href="#contact">below</a>.
@@ -315,11 +295,7 @@ export default function PrivacyPolicyPage() {
           <Section id="security" num="08" title="Security">
             <ul>
               <li>Passwords are hashed, never stored in plain text.</li>
-              <li>
-                WhatsApp access tokens are encrypted at rest (AES-256-GCM) with a key separate
-                from the one used for authentication secrets, so rotating one never exposes the
-                other.
-              </li>
+              <li>Authenticator secrets are encrypted at rest (AES-256-GCM).</li>
               <li>Data in transit is encrypted (HTTPS/TLS).</li>
               <li>Optional two-factor authentication (email code or authenticator app) is available on every account.</li>
             </ul>
@@ -368,7 +344,7 @@ export default function PrivacyPolicyPage() {
           <Section id="transfers" num="11" title="International transfers">
             <p>
               Chatmeo is based in Nigeria, and the infrastructure and service providers we rely
-              on — hosting, database, AI providers, WhatsApp/Meta — are located in other
+              on — hosting, database, AI providers, push services — are located in other
               countries, including the United States. Your information may be processed outside
               the country you&apos;re in as a result. Where required, we rely on standard
               contractual protections and our providers&apos; own compliance commitments to

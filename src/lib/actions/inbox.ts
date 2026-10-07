@@ -12,12 +12,10 @@ import {
   setConversationArchivedForUser,
 } from "@/lib/chat/inbox-queries";
 import { sendAgentReplyForUser } from "@/lib/chat/send-agent-reply";
-import { decrypt } from "@/lib/crypto";
 import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
 import { prisma } from "@/lib/prisma";
-import { sendWhatsAppImageMessage, sendWhatsAppReaction, sendWhatsAppTextMessage } from "@/lib/whatsapp/meta-graph";
-import { isWithinServiceWindow } from "@/lib/whatsapp/service-window";
+import { notifyVisitorOfAgentMessage } from "@/lib/push/send";
 
 export type { ConversationSummary, ConversationDetail };
 
@@ -43,15 +41,12 @@ export async function getConversationMessages(conversationId: string): Promise<C
  * (src/lib/chat/send-agent-reply.ts) for why forcing every manual reply into HANDOFF was itself a
  * bug (it permanently stuck a perfectly normal conversation showing "Needs a human").
  *
- * `lastInboundAt` is only ever set by the WhatsApp webhook (see Conversation's schema doc
- * comment) — null means this is a widget conversation, which has no live delivery channel yet,
- * so the reply is only stored for the record rather than actually sent anywhere live.
+ * The customer's open chat page picks the reply up on its next poll, and every device they turned
+ * notifications on for gets a push (see sendAgentReplyForUser).
  *
  * `replyToId`, when given (the Inbox's swipe/reply-to-message action), is stored on the new
- * Message so the Inbox can render it as a quoted reply — and, when the quoted message has a
- * stored `waMessageId` (an inbound WhatsApp message), passed through to Meta as
- * `context.message_id` so the reply shows as a real quoted reply on the customer's phone too.
- * Silently ignored (not an error) if it doesn't resolve to a message in this same conversation.
+ * Message so the Inbox can render it as a quoted reply. Silently ignored (not an error) if it
+ * doesn't resolve to a message in this same conversation.
  */
 export async function sendAgentReply(
   conversationId: string,
@@ -83,8 +78,7 @@ export async function toggleMessageStar(messageId: string, starred: boolean): Pr
 
 /** Permanently deletes a single message — the per-message counterpart to deleteConversation.
  * Unlike deleting a whole conversation, this only removes this one row from the transcript (any
- * reply that quoted it just loses its quote, per replyToId's onDelete: SetNull); it does not
- * un-send anything already delivered on WhatsApp. */
+ * reply that quoted it just loses its quote, per replyToId's onDelete: SetNull). */
 export async function deleteMessage(messageId: string): Promise<{ error: string | null }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Not signed in." };
@@ -99,56 +93,26 @@ export async function deleteMessage(messageId: string): Promise<{ error: string 
   return { error: null };
 }
 
-/** Sets (or clears, with `emoji: null`) the seller's own reaction to a message — the Inbox's
- * counterpart to a customer's own native WhatsApp reaction (see Message.agentReaction and
- * .customerReaction's schema doc comments). Sent to WhatsApp via sendWhatsAppReaction when the
- * message has a stored waMessageId to react to; a WEB-channel message (no such concept) or one
- * without a waMessageId yet just updates locally. */
+/** Sets (or clears, with `emoji: null`) the seller's own reaction to a message — purely an Inbox
+ * annotation (see Message.agentReaction's schema doc comment). */
 export async function setMessageReaction(messageId: string, emoji: string | null): Promise<{ error: string | null }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Not signed in." };
 
   const message = await prisma.message.findUnique({
     where: { id: messageId },
-    select: {
-      waMessageId: true,
-      conversation: {
-        select: { botId: true, visitorId: true, lastInboundAt: true, bot: { select: { userId: true } } },
-      },
-    },
+    select: { conversation: { select: { bot: { select: { userId: true } } } } },
   });
   if (!message || message.conversation.bot.userId !== session.user.id) return { error: "Message not found." };
-
-  const isWhatsApp = message.conversation.lastInboundAt !== null;
-  if (isWhatsApp && message.waMessageId) {
-    const connection = await prisma.whatsAppConnection.findUnique({
-      where: { botId: message.conversation.botId },
-      select: { phoneNumberId: true, accessToken: true },
-    });
-    if (connection?.accessToken) {
-      try {
-        await sendWhatsAppReaction(
-          connection.phoneNumberId,
-          message.conversation.visitorId,
-          message.waMessageId,
-          emoji ?? "",
-          decrypt(connection.accessToken),
-        );
-      } catch (error) {
-        console.error("[inbox] failed to send reaction via WhatsApp", { messageId, error });
-        return { error: "Couldn't send the reaction — try again." };
-      }
-    }
-  }
 
   await prisma.message.update({ where: { id: messageId }, data: { agentReaction: emoji } });
   return { error: null };
 }
 
 /** Forwards one message's content to a different conversation — possibly a different bot,
- * anything the signed-in seller owns. Actually delivers it (same send path as sendAgentReply) on
- * a WhatsApp target, and always persists a copy in the target conversation tagged `forwarded`
- * (see Message.forwarded's schema doc comment) so it reads distinctly from a typed reply. */
+ * anything the signed-in seller owns. Persisted in the target conversation tagged `forwarded`
+ * (see Message.forwarded's schema doc comment) so it reads distinctly from a typed reply, and
+ * delivered to that customer exactly like a typed reply (their chat page + a push). */
 export async function forwardMessage(messageId: string, targetConversationId: string): Promise<{ error: string | null }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Not signed in." };
@@ -165,44 +129,12 @@ export async function forwardMessage(messageId: string, targetConversationId: st
     }),
     prisma.conversation.findUnique({
       where: { id: targetConversationId },
-      select: { id: true, botId: true, visitorId: true, lastInboundAt: true, bot: { select: { userId: true } } },
+      select: { id: true, bot: { select: { userId: true } } },
     }),
   ]);
 
   if (!source || source.conversation.bot.userId !== session.user.id) return { error: "Message not found." };
   if (!target || target.bot.userId !== session.user.id) return { error: "Conversation not found." };
-
-  const isWhatsApp = target.lastInboundAt !== null;
-  let sentWaMessageId: string | undefined;
-
-  if (isWhatsApp) {
-    if (!isWithinServiceWindow(target.lastInboundAt)) {
-      return { error: "Can't forward — outside WhatsApp's 24h reply window for that conversation." };
-    }
-    const connection = await prisma.whatsAppConnection.findUnique({
-      where: { botId: target.botId },
-      select: { phoneNumberId: true, accessToken: true },
-    });
-    if (!connection?.accessToken) {
-      return { error: "That bot's WhatsApp connection isn't active." };
-    }
-    const accessToken = decrypt(connection.accessToken);
-    try {
-      sentWaMessageId =
-        source.contentType === "IMAGE"
-          ? await sendWhatsAppImageMessage(
-              connection.phoneNumberId,
-              target.visitorId,
-              source.content,
-              source.caption ?? undefined,
-              accessToken,
-            )
-          : await sendWhatsAppTextMessage(connection.phoneNumberId, target.visitorId, source.content, accessToken);
-    } catch (error) {
-      console.error("[inbox] failed to forward message via WhatsApp", { messageId, targetConversationId, error });
-      return { error: "Couldn't forward — try again." };
-    }
-  }
 
   // See sendAgentReply's comment above — a forwarded message is still just an AGENT message,
   // and shouldn't force the target conversation into "Needs a human" any more than a typed
@@ -214,18 +146,16 @@ export async function forwardMessage(messageId: string, targetConversationId: st
       content: source.content,
       contentType: source.contentType,
       caption: source.caption,
-      channel: isWhatsApp ? "WHATSAPP" : "WEB",
       forwarded: true,
-      waMessageId: sentWaMessageId,
-      deliveryStatus: sentWaMessageId ? "SENT" : undefined,
     },
   });
 
+  notifyVisitorOfAgentMessage(target.id, source.contentType === "TEXT" ? source.content : (source.caption ?? "Sent you a photo"));
   return { error: null };
 }
 
 /** Blocks or unblocks a visitor — the engine permanently skips a blocked conversation (see
- * runWhatsAppTurn) and it's excluded from "new message" push notifications, but inbound messages
+ * runChatTurn) and it's excluded from "new message" push notifications, but inbound messages
  * still get stored so the seller keeps a record. See Conversation.blocked's schema doc comment
  * for why this is enforced entirely on our side. */
 export async function setConversationBlocked(conversationId: string, blocked: boolean): Promise<{ error: string | null }> {
@@ -243,8 +173,8 @@ export async function setConversationBlocked(conversationId: string, blocked: bo
 }
 
 /** Hands a conversation back to normal — clears HANDOFF (or just closes out an OPEN one the
- * seller considers done). The conversation itself is never re-created (see runWhatsAppTurn: one
- * row per number, permanently) — the *next* message from this visitor reuses this same row, with
+ * seller considers done). The conversation itself is never re-created (see runChatTurn: one row
+ * per visitor, permanently) — the *next* message from this visitor reuses this same row, with
  * the engine reset back to Start so it reads as a fresh interaction rather than staying mute. */
 export async function resolveConversation(conversationId: string): Promise<{ error: string | null }> {
   const session = await auth();
@@ -459,7 +389,6 @@ export async function exportConversationsAsText(conversationIds?: string[]): Pro
       visitorId: true,
       status: true,
       createdAt: true,
-      lastInboundAt: true,
       bot: { select: { name: true } },
       messages: {
         orderBy: { createdAt: "asc" },
@@ -471,9 +400,8 @@ export async function exportConversationsAsText(conversationIds?: string[]): Pro
   if (conversations.length === 0) return { text: null, error: "No conversations to export." };
 
   const sections = conversations.map((conversation) => {
-    const channel = conversation.lastInboundAt !== null ? "WhatsApp" : "Web preview";
     const header = [
-      `Bot: ${conversation.bot.name} · Visitor: ${conversation.visitorId} · Channel: ${channel} · Status: ${conversation.status}`,
+      `Bot: ${conversation.bot.name} · Visitor: ${conversation.visitorId} · Status: ${conversation.status}`,
       `Started: ${formatExportTimestamp(conversation.createdAt)}`,
     ].join("\n");
     const body =

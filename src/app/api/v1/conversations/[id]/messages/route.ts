@@ -21,8 +21,8 @@ const BodySchema = z.object({
 });
 
 /** Sends a manual reply as the seller — same sendAgentReplyForUser the web Inbox uses (see its
- * doc comment in src/lib/chat/send-agent-reply.ts), so WhatsApp delivery/service-window/quote
- * behavior is identical between the web and native apps. */
+ * doc comment in src/lib/chat/send-agent-reply.ts), so delivery (and the customer's push
+ * notification) is identical between the web and native apps. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const userId = await requireMobileUser(request);
   if (!userId) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });

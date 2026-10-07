@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { useRef, useState, type ComponentType } from "react";
 import {
   ActivityIndicator,
@@ -32,22 +31,6 @@ import { fontFamily } from "@/theme/fonts";
 
 // New inbound messages should show up without the seller having to pull to refresh.
 const POLL_INTERVAL_MS = 5000;
-
-/** The customer's country, from their WhatsApp number — e.g. "Nigeria" for a +234 number. Intl's
- * region-name support isn't guaranteed on every Hermes build this app might run on, so a missing
- * or throwing DisplayNames falls back to the bare ISO code ("NG") rather than showing nothing. */
-function countryLabel(visitorId: string, channel: "WHATSAPP" | "WEB"): string | null {
-  if (channel !== "WHATSAPP") return null;
-  const parsed = parsePhoneNumberFromString(`+${visitorId.replace(/^\+/, "")}`);
-  if (!parsed?.country) return null;
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(parsed.country) ?? parsed.country;
-  } catch {
-    return parsed.country;
-  }
-}
-
-const READ_TICK_COLOR = "#4EC5D8";
 
 type MediaPreview = { Icon: ComponentType<{ size?: number; color?: string }> | null; text: string };
 
@@ -161,9 +144,7 @@ export default function ConversationDetailScreen() {
       replyTo: quoting
         ? { id: quoting.id, role: quoting.role, content: quoting.content, contentType: quoting.contentType, caption: quoting.caption, fileName: quoting.fileName }
         : null,
-      customerReaction: null,
       agentReaction: null,
-      deliveryStatus: null,
       forwarded: false,
     };
     setData((current) => {
@@ -204,13 +185,6 @@ export default function ConversationDetailScreen() {
             <Text style={styles.headerSubtitle} numberOfLines={1}>
               {conversation?.visitorId ?? ""}
             </Text>
-            {conversation && countryLabel(conversation.visitorId, conversation.channel) && (
-              <View style={styles.countryPill}>
-                <Text style={styles.countryPillText} numberOfLines={1}>
-                  {countryLabel(conversation.visitorId, conversation.channel)}
-                </Text>
-              </View>
-            )}
           </View>
         </View>
       </View>
@@ -245,7 +219,6 @@ export default function ConversationDetailScreen() {
               <MessageBubble
                 message={item}
                 visitorId={conversation?.visitorId ?? ""}
-                channel={conversation?.channel ?? "WEB"}
                 onLongPress={() => setReplyingTo(item)}
               />
             )}
@@ -310,28 +283,17 @@ function QuotedMessage({ quote, visitorId }: { quote: QuotedMessageDto; visitorI
   );
 }
 
-function DeliveryTicks({ status }: { status: string | null | undefined }) {
-  if (!status) return null;
-  if (status === "FAILED") return <Text style={styles.tickFailed}>!</Text>;
-  if (status === "SENT") return <Text style={styles.tick}>✓</Text>;
-  if (status === "DELIVERED") return <Text style={styles.tick}>✓✓</Text>;
-  if (status === "READ") return <Text style={[styles.tick, styles.tickRead]}>✓✓</Text>;
-  return null;
-}
-
 function MessageBubble({
   message,
   visitorId,
-  channel,
   onLongPress,
 }: {
   message: MessageDto;
   visitorId: string;
-  channel: "WHATSAPP" | "WEB";
   onLongPress: () => void;
 }) {
   const fromCustomer = message.role === "USER";
-  const reaction = message.customerReaction || message.agentReaction || null;
+  const reaction = message.agentReaction || null;
 
   return (
     <View style={[styles.bubbleRow, fromCustomer ? styles.bubbleRowLeft : styles.bubbleRowRight]}>
@@ -370,7 +332,6 @@ function MessageBubble({
 
         <View style={styles.metaRow}>
           <Text style={styles.metaTime}>{formatTime(message.createdAt)}</Text>
-          {!fromCustomer && channel === "WHATSAPP" && <DeliveryTicks status={message.deliveryStatus} />}
         </View>
 
         {message.starred && <Text style={styles.starBadge}>★</Text>}
@@ -418,17 +379,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fontFamily.regular,
     fontSize: 12,
-  },
-  countryPill: {
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: 1,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card2,
-  },
-  countryPillText: {
-    color: colors.muted,
-    fontFamily: fontFamily.medium,
-    fontSize: 10,
   },
   centered: {
     flex: 1,
@@ -547,18 +497,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontFamily: fontFamily.regular,
     fontSize: 10.5,
-  },
-  tick: {
-    color: colors.muted,
-    fontSize: 11,
-  },
-  tickRead: {
-    color: READ_TICK_COLOR,
-  },
-  tickFailed: {
-    color: colors.bad,
-    fontSize: 11,
-    fontFamily: fontFamily.semiBold,
   },
   starBadge: {
     position: "absolute",

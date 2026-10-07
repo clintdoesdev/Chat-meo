@@ -845,26 +845,6 @@ export function ChannelsCameraIcon({ size = 16, className }: IconProps) {
   );
 }
 
-export function ChannelsWhatsappIcon({ size = 16, className }: IconProps) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
-      width={size}
-      height={size}
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        fill="currentColor"
-        fillRule="evenodd"
-        d="M32 5a27 27 0 0 1 0 54c-4.9 0-9.6-1.3-13.6-3.7L7.2 58.4c-1.6.4-3-1-2.6-2.6l3.1-11.2A27 27 0 0 1 32 5Zm-9.3 14.6c-1.6 1.6-2.2 3.9-1.3 6 1.8 4.8 4.7 9.3 8.4 13 3.7 3.7 8.2 6.6 13 8.4 2.1.9 4.4.3 6-1.3l2-2c1.6-1.6 1.5-4.2-.3-5.7l-3-2.4c-1.5-1.3-3.8-1.2-5.2.1l-1.8 1.7c-2.5-1-5.9-4.4-6.9-6.9l1.7-1.8c1.3-1.4 1.4-3.7.1-5.2l-2.4-3c-1.5-1.8-4.1-1.9-5.7-.3l-2 2Z"
-        transform="translate(0 -1)"
-      />
-    </svg>
-  );
-}
-
 export function ChannelsWidgetIcon({ size = 16, className }: IconProps) {
   return (
     <svg
@@ -1429,31 +1409,6 @@ export function NodesSilentHandoffIcon({ size = 16, className }: IconProps) {
       {/* Mute slash — same "crossed-out" convention as a muted-speaker icon, marking this as
           the handoff variant that never speaks up to the customer. */}
       <line x1="10" y1="10" x2="54" y2="54" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function WhatsAppIcon({ size = 16, className }: IconProps) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
-      width={size}
-      height={size}
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="4.5"
-        strokeLinejoin="round"
-        d="M32 6C17 6 6 16.4 6 30c0 7.8 3.8 14.5 9.9 18.9-.4 3.2-1.7 6.3-4.2 8.7-.7.7-.2 1.9.8 1.8 5.4-.5 10.2-2.6 13.8-5 1.8.3 3.7.5 5.7.5 15 0 26-10.4 26-23.9S47 6 32 6Z"
-      />
-      <path
-        fill="currentColor"
-        d="M39.9 33.5c-.6-.3-3.5-1.7-4-1.9-.5-.2-.9-.3-1.3.3-.4.6-1.5 1.9-1.8 2.2-.3.4-.7.4-1.3.1-.6-.3-2.5-.9-4.7-2.9-1.7-1.5-2.9-3.4-3.3-4-.3-.6 0-.9.3-1.2.3-.3.6-.7.9-1 .3-.3.4-.6.6-1 .2-.4.1-.7 0-1-.1-.3-1.3-3.1-1.8-4.3-.5-1.1-1-1-1.3-1-.3 0-.7-.1-1.1-.1-.4 0-1 .1-1.5.7-.5.6-2 2-2 4.7 0 2.8 2 5.5 2.3 5.9.3.4 4 6.1 9.7 8.5 1.4.6 2.4.9 3.3 1.2 1.4.4 2.6.4 3.6.2 1.1-.2 3.5-1.4 4-2.8.5-1.4.5-2.5.3-2.8-.1-.2-.5-.4-1-.7Z"
-      />
     </svg>
   );
 }

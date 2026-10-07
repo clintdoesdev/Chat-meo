@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CommsSendIcon } from "@/components/icons";
 import { formatMessage } from "@/components/format-message";
+import { NotifyBell, NotifyStrip, useCustomerNotifications } from "@/components/widget/customer-notifications";
+
+type Role = "user" | "bot" | "agent";
 
 type ChatMessage = {
   id: string;
-  role: "user" | "bot";
+  role: Role;
   content: string;
   // A Reply node's attached image (see ReplyNode.data.imageDataUri in src/lib/flow-types.ts) —
   // `content` is then the image's `data:` URI, and `caption` (if any) is shown beneath it.
@@ -15,6 +18,8 @@ type ChatMessage = {
   caption?: string | null;
 };
 
+type ConversationStatus = "OPEN" | "RESOLVED" | "HANDOFF";
+
 function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -22,6 +27,7 @@ function newId(): string {
 }
 
 type HistoryMessage = {
+  id: string;
   role: "USER" | "BOT" | "AGENT";
   content: string;
   contentType?: "TEXT" | "IMAGE";
@@ -31,126 +37,247 @@ type HistoryMessage = {
 type HistoryResponse = {
   found: boolean;
   messages: HistoryMessage[];
-  ended: boolean;
+  status: ConversationStatus | null;
 };
 
 type ChatReply = { content: string; contentType?: "TEXT" | "IMAGE"; caption?: string };
 
 type ChatResponse = { replies: ChatReply[]; status: string };
 
+/** How often an open, visible chat checks for a human's reply. Faster while a human has the
+ * conversation, since that's exactly when a reply is expected and nobody else will answer. */
+const POLL_MS = 8000;
+const HANDOFF_POLL_MS = 3000;
+
+const STRIP_DISMISS_KEY = "chatmeo_notify_strip_dismissed";
+
+const ROLE_MAP: Record<HistoryMessage["role"], Role> = { USER: "user", BOT: "bot", AGENT: "agent" };
+
 function toChatMessage(
-  role: "USER" | "BOT" | "AGENT",
+  role: Role,
   content: string,
   contentType?: "TEXT" | "IMAGE",
   caption?: string | null,
+  id: string = newId(),
 ): ChatMessage {
-  return { id: newId(), role: role === "USER" ? "user" : "bot", content, contentType, caption };
+  return { id, role, content, contentType, caption };
 }
 
-/** The browser sets document.referrer to the parent page's URL when we're loaded in an
- * iframe — this is what actually tells the server which site embedded us, since our own
- * fetch() calls below are same-origin to this app regardless of who framed the iframe (see
- * resolveEmbedHostname's doc comment in src/lib/chat/origin-check.ts for the full story). */
-function embedHostHeader(): Record<string, string> {
-  try {
-    const hostname = document.referrer ? new URL(document.referrer).hostname : "";
-    return hostname ? { "X-Embed-Host": hostname } : {};
-  } catch {
-    return {};
-  }
+/** Two transcripts read the same to the customer — used so a poll that brings back nothing new
+ * doesn't re-render (and re-key) every bubble. */
+function sameTranscript(a: ChatMessage[], b: ChatMessage[]): boolean {
+  return a.length === b.length && a.every((m, i) => m.role === b[i].role && m.content === b[i].content);
+}
+
+/** Which statuses the /api/chat turn response maps onto the conversation's own status. */
+function statusFromTurn(status: string): ConversationStatus {
+  if (status === "HANDOFF") return "HANDOFF";
+  if (status === "ENDED") return "RESOLVED";
+  return "OPEN";
 }
 
 /**
- * The widget iframe's actual chat UI. Talks to the same public /api/chat (Phase 3) and
- * /api/chat/history endpoints a headless integration would use — this component is just one
- * client of them, same as the Studio Test drawer is for the session-gated test endpoint.
+ * The customer-facing chat UI, used by both public surfaces (see ChatPage): the iframe widget on
+ * a seller's site (`mode: "embed"`) and the installable full-screen chat app (`mode: "app"`).
+ *
+ * Replies come two ways. The bot answers inline, in the response to the customer's own message
+ * (streamed from /api/chat). A *human* — the seller replying from the Inbox — answers later, so
+ * the chat polls /api/chat/history while it's on screen (immediately on a service-worker nudge
+ * when a push arrives), and the app mode keeps a push subscription so the customer is notified
+ * when the chat isn't open at all.
  */
 export function WidgetChat({
   botPublicKey,
+  botName,
   visitorId: initialVisitorId,
   welcomeMessage,
+  mode,
 }: {
   botPublicKey: string;
+  botName: string;
   /** Passed by the embed loader (widget.js), which persists its own per-host-page id in the
-   * parent page's localStorage. Direct visits to the standalone /widget/[publicKey] link (the
-   * "copy link" flow) don't have one — null here means "generate and remember one ourselves,"
-   * so two different people opening the same shared link don't land in the same conversation. */
+   * parent page's localStorage, or by the widget's "Get notified" link into the app. Direct visits
+   * without one generate and remember their own, so two people opening the same shared link
+   * don't land in the same conversation. */
   visitorId: string | null;
   welcomeMessage: string | null;
+  mode: "embed" | "app";
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sending, setSending] = useState(false);
   const [input, setInput] = useState("");
-  const [ended, setEnded] = useState(false);
+  const [status, setStatus] = useState<ConversationStatus | null>(null);
   const [ready, setReady] = useState(false);
-  const [resolvedVisitorId, setResolvedVisitorId] = useState<string | null>(initialVisitorId);
+  const [resolvedVisitorId, setResolvedVisitorId] = useState<string | null>(null);
+  const [stripDismissed, setStripDismissed] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const loadedOnce = useRef(false);
+  const sendingRef = useRef(false);
+  const syncingRef = useRef(false);
+
+  const isApp = mode === "app";
+  const handoff = status === "HANDOFF";
+  const leadIn = useRef<ChatMessage[]>(welcomeMessage ? [toChatMessage("bot", welcomeMessage, undefined, null, "welcome")] : []);
+
+  /** Requests from the iframe tell the server which site embedded it (document.referrer is the
+   * parent page — see resolveEmbedHostname in src/lib/chat/origin-check.ts). The app is a
+   * top-level page on our own domain, where the referrer is just whatever link was tapped to get
+   * here (Instagram, an email…), so it must not claim that as its embedding site. */
+  const embedHostHeader = useCallback((): Record<string, string> => {
+    if (isApp) return {};
+    try {
+      const hostname = document.referrer ? new URL(document.referrer).hostname : "";
+      return hostname ? { "X-Embed-Host": hostname } : {};
+    } catch {
+      return {};
+    }
+  }, [isApp]);
+
+  // Resolve (and remember) who this visitor is.
+  useEffect(() => {
+    const storageKey = `chatmeo_visitor_${botPublicKey}`;
+    let id = initialVisitorId;
+    if (!id) {
+      try {
+        id = window.localStorage.getItem(storageKey);
+      } catch {
+        // Storage may be unavailable (private browsing, etc.) — fall through to an in-memory id.
+      }
+    }
+    if (!id) id = newId();
+    // The app always remembers the id — including one handed over from the widget via ?v= — so
+    // reopening it (or the installed icon) lands back in the same conversation.
+    if (isApp || !initialVisitorId) {
+      try {
+        window.localStorage.setItem(storageKey, id);
+      } catch {
+        // Nothing to persist to — the id still works for this page load.
+      }
+    }
+    if (isApp) {
+      // Keep the id in the address bar and the manifest link too: on iOS a home-screen app gets
+      // storage separate from Safari's, so the URL is the only thing that carries it over.
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("v") !== id) {
+          url.searchParams.set("v", id);
+          window.history.replaceState(null, "", url.toString());
+        }
+        const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+        if (manifest) {
+          const manifestUrl = new URL(manifest.href);
+          manifestUrl.searchParams.set("v", id);
+          manifest.href = manifestUrl.toString();
+        }
+      } catch {
+        // Cosmetic — the conversation still works without it.
+      }
+    }
+    setResolvedVisitorId(id);
+  }, [initialVisitorId, botPublicKey, isApp]);
+
+  useEffect(() => {
+    try {
+      setStripDismissed(window.localStorage.getItem(STRIP_DISMISS_KEY) === "1");
+    } catch {
+      // Dismissal just won't be remembered.
+    }
+  }, []);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
-  useEffect(() => {
-    if (resolvedVisitorId) return;
-    const storageKey = `chatmeo_visitor_${botPublicKey}`;
-    let id: string | null = null;
+  const fetchHistory = useCallback(async (): Promise<HistoryResponse | null> => {
+    if (!resolvedVisitorId) return null;
     try {
-      id = window.localStorage.getItem(storageKey);
+      const res = await fetch(
+        `/api/chat/history?botPublicKey=${encodeURIComponent(botPublicKey)}&visitorId=${encodeURIComponent(resolvedVisitorId)}`,
+        { headers: embedHostHeader(), cache: "no-store" },
+      );
+      if (!res.ok) return null;
+      return (await res.json()) as HistoryResponse;
     } catch {
-      // Storage may be unavailable (private browsing, etc.) — fall through to an in-memory id.
+      return null;
     }
-    if (!id) {
-      id = newId();
-      try {
-        window.localStorage.setItem(storageKey, id);
-      } catch {
-        // Nothing to persist to — the generated id still works for this page load.
-      }
-    }
-    setResolvedVisitorId(id);
-  }, [resolvedVisitorId, botPublicKey]);
+  }, [botPublicKey, resolvedVisitorId, embedHostHeader]);
 
+  /** Pulls the server's transcript and adopts it if anything changed — how a human's reply
+   * shows up. Never runs mid-send, where the server is a step behind what's already on screen. */
+  const syncFromServer = useCallback(async () => {
+    if (sendingRef.current || syncingRef.current) return;
+    syncingRef.current = true;
+    try {
+      const data = await fetchHistory();
+      if (!data?.found || sendingRef.current) return;
+      const next = [
+        ...leadIn.current,
+        ...data.messages.map((m) => toChatMessage(ROLE_MAP[m.role], m.content, m.contentType, m.caption, m.id)),
+      ];
+      setMessages((prev) => (sameTranscript(prev, next) ? prev : next));
+      setStatus(data.status);
+    } finally {
+      syncingRef.current = false;
+    }
+  }, [fetchHistory]);
+
+  const notifications = useCustomerNotifications({
+    botPublicKey,
+    visitorId: resolvedVisitorId,
+    enabled: isApp,
+    onServiceWorkerMessage: () => void syncFromServer(),
+  });
+
+  // Initial load: restore the conversation, or start a fresh one.
   useEffect(() => {
-    if (!resolvedVisitorId) return;
-    if (loadedOnce.current) return;
+    if (!resolvedVisitorId || loadedOnce.current) return;
     loadedOnce.current = true;
 
     (async () => {
-      const leadIn: ChatMessage[] = welcomeMessage ? [toChatMessage("BOT", welcomeMessage)] : [];
-
-      try {
-        const res = await fetch(
-          `/api/chat/history?botPublicKey=${encodeURIComponent(botPublicKey)}&visitorId=${encodeURIComponent(resolvedVisitorId)}`,
-          { headers: embedHostHeader() },
-        );
-        const data: HistoryResponse = await res.json();
-
-        if (res.ok && data.found) {
-          setMessages([
-            ...leadIn,
-            ...data.messages.map((m) => toChatMessage(m.role, m.content, m.contentType, m.caption)),
-          ]);
-          setEnded(data.ended);
-          setReady(true);
-          return;
-        }
-      } catch {
-        // fall through to starting a fresh conversation below
+      const data = await fetchHistory();
+      if (data?.found) {
+        setMessages([
+          ...leadIn.current,
+          ...data.messages.map((m) => toChatMessage(ROLE_MAP[m.role], m.content, m.contentType, m.caption, m.id)),
+        ]);
+        setStatus(data.status);
+        setReady(true);
+        return;
       }
-
-      setMessages(leadIn);
+      setMessages(leadIn.current);
       setReady(true);
       await sendTurn(undefined);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedVisitorId]);
 
+  // Live updates while the chat is on screen, plus an immediate check whenever it comes back
+  // into view (switching back to the tab/app is exactly when someone expects to see a reply).
+  useEffect(() => {
+    if (!ready) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") void syncFromServer();
+    }, handoff ? HANDOFF_POLL_MS : POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void syncFromServer();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
+    };
+  }, [ready, handoff, syncFromServer]);
+
   async function sendTurn(userMessage: string | undefined) {
     if (!resolvedVisitorId) return;
+    sendingRef.current = true;
     setSending(true);
     if (userMessage) {
-      setMessages((prev) => [...prev, { id: newId(), role: "user", content: userMessage }]);
+      setMessages((prev) => [...prev, toChatMessage("user", userMessage)]);
     }
 
     try {
@@ -169,13 +296,13 @@ export function WidgetChat({
         if (fallback?.replies?.length) {
           setMessages((prev) => [
             ...prev,
-            ...fallback.replies.map((r) => toChatMessage("BOT", r.content, r.contentType, r.caption)),
+            ...fallback.replies.map((r) => toChatMessage("bot", r.content, r.contentType, r.caption)),
           ]);
-          setEnded(fallback.status === "ENDED" || fallback.status === "HANDOFF");
+          setStatus(statusFromTurn(fallback.status));
         } else {
           setMessages((prev) => [
             ...prev,
-            toChatMessage("BOT", "Sorry, something went wrong. Please try again in a moment."),
+            toChatMessage("bot", "Sorry, something went wrong. Please try again in a moment."),
           ]);
         }
         return;
@@ -203,12 +330,12 @@ export function WidgetChat({
             const replies: ChatReply[] = payload.replies ?? [];
             setMessages((prev) => [
               ...prev,
-              ...replies.map((r) => toChatMessage("BOT", r.content, r.contentType, r.caption)),
+              ...replies.map((r) => toChatMessage("bot", r.content, r.contentType, r.caption)),
             ]);
-            setEnded(payload.status === "ENDED" || payload.status === "HANDOFF");
+            setStatus(statusFromTurn(payload.status));
             finished = true;
           } else if (payload.type === "error") {
-            setMessages((prev) => [...prev, toChatMessage("BOT", payload.error || "Something went wrong.")]);
+            setMessages((prev) => [...prev, toChatMessage("bot", payload.error || "Something went wrong.")]);
             finished = true;
           }
         }
@@ -216,42 +343,93 @@ export function WidgetChat({
     } catch {
       setMessages((prev) => [
         ...prev,
-        toChatMessage("BOT", "Sorry, something went wrong. Please try again in a moment."),
+        toChatMessage("bot", "Sorry, something went wrong. Please try again in a moment."),
       ]);
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
 
   function handleSend() {
     const trimmed = input.trim();
-    if (!trimmed || sending || ended) return;
+    if (!trimmed || sending || !ready) return;
     setInput("");
     void sendTurn(trimmed);
   }
 
+  function dismissStrip() {
+    setStripDismissed(true);
+    try {
+      window.localStorage.setItem(STRIP_DISMISS_KEY, "1");
+    } catch {
+      // Only hidden for this page load then.
+    }
+  }
+
+  const appLink = resolvedVisitorId
+    ? `/c/${encodeURIComponent(botPublicKey)}?v=${encodeURIComponent(resolvedVisitorId)}`
+    : `/c/${encodeURIComponent(botPublicKey)}`;
+
   return (
     <>
-      <div ref={listRef} className="cm-log">
+      {isApp && (
+        <NotifyBell
+          state={notifications.state}
+          busy={notifications.busy}
+          onTurnOn={() => void notifications.turnOn()}
+          onTurnOff={() => void notifications.turnOff()}
+        />
+      )}
+
+      {isApp ? (
+        <NotifyStrip
+          state={notifications.state}
+          error={notifications.error}
+          busy={notifications.busy}
+          urgent={handoff}
+          canInstall={notifications.canInstall}
+          onTurnOn={() => void notifications.turnOn()}
+          onInstall={() => void notifications.install()}
+          dismissed={stripDismissed}
+          onDismiss={dismissStrip}
+        />
+      ) : (
+        handoff && (
+          // Browsers don't allow notifications inside an embedded iframe, so the widget hands the
+          // customer over to the app — same conversation (the visitor id rides along in ?v=).
+          <div className="cm-strip is-urgent" role="status">
+            <span className="cm-strip-text">Don&apos;t want to wait here? Get notified when we reply.</span>
+            <a className="cm-strip-btn" href={appLink} target="_blank" rel="noopener">
+              Get notified
+            </a>
+          </div>
+        )
+      )}
+
+      <div ref={listRef} className="cm-log" aria-live="polite">
         {messages.map((message) => (
           <div key={message.id} className={`cm-row ${message.role === "user" ? "cm-user" : ""}`}>
-            {message.role === "bot" && (
-              <span className="cm-avatar" aria-hidden="true">
-                <MeoDot />
+            {message.role !== "user" && (
+              <span className={`cm-avatar${message.role === "agent" ? " cm-avatar-agent" : ""}`} aria-hidden="true">
+                {message.role === "agent" ? <PersonDot /> : <MeoDot />}
               </span>
             )}
-            <div
-              className={`cm-bubble cm-${message.role}${message.contentType === "IMAGE" ? " cm-bubble-image" : ""}`}
-            >
-              {message.contentType === "IMAGE" ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
-                  <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
-                  {message.caption && <div className="cm-caption">{formatMessage(message.caption, "cm-link")}</div>}
-                </>
-              ) : (
-                formatMessage(message.content, "cm-link")
-              )}
+            <div className="cm-bubble-wrap">
+              {message.role === "agent" && <div className="cm-sender">{botName} team</div>}
+              <div
+                className={`cm-bubble cm-${message.role === "agent" ? "bot cm-agent" : message.role}${message.contentType === "IMAGE" ? " cm-bubble-image" : ""}`}
+              >
+                {message.contentType === "IMAGE" ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
+                    <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
+                    {message.caption && <div className="cm-caption">{formatMessage(message.caption, "cm-link")}</div>}
+                  </>
+                ) : (
+                  formatMessage(message.content, "cm-link")
+                )}
+              </div>
             </div>
           </div>
         ))}
@@ -267,6 +445,9 @@ export function WidgetChat({
             </div>
           </div>
         )}
+        {handoff && !sending && (
+          <div className="cm-system-note">You&apos;re chatting with our team now — we&apos;ll reply right here.</div>
+        )}
       </div>
 
       <div className="cm-inputbar">
@@ -278,15 +459,16 @@ export function WidgetChat({
             onKeyDown={(event) => {
               if (event.key === "Enter") handleSend();
             }}
-            disabled={!ready || sending || ended}
-            placeholder={ended ? "Conversation ended" : "Type a message…"}
+            disabled={!ready || sending}
+            placeholder="Type a message…"
             aria-label="Message"
+            enterKeyHint="send"
           />
           <button
             type="button"
             className="cm-send"
             onClick={handleSend}
-            disabled={!ready || sending || ended || !input.trim()}
+            disabled={!ready || sending || !input.trim()}
             aria-label="Send"
           >
             <CommsSendIcon size={13} />
@@ -302,6 +484,15 @@ function MeoDot() {
     <svg width="12" height="12" viewBox="0 0 64 64" aria-hidden="true">
       <circle cx="24" cy="30" r="4.4" fill="var(--cm-primary)" />
       <circle cx="40" cy="30" r="4.4" fill="var(--cm-primary)" />
+    </svg>
+  );
+}
+
+function PersonDot() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="var(--cm-primary)" aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z" />
     </svg>
   );
 }

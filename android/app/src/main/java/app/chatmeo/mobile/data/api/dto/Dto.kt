@@ -48,7 +48,7 @@ data class ConversationDto(
     val archived: Boolean,
     val blocked: Boolean,
     val folderId: String? = null,
-    val channel: String,
+    val channel: String = "WEB",
 )
 
 @Serializable
@@ -79,7 +79,7 @@ data class ConversationDetailDto(
     val archived: Boolean,
     val blocked: Boolean,
     val folderId: String? = null,
-    val channel: String,
+    val channel: String = "WEB",
     val botName: String,
     val botSlug: String,
     val messages: List<MessageDto>,

@@ -19,10 +19,9 @@ enum WidgetPosition {
 
 // Purely visual: which platform-styled header/background/bubble treatment the widget renders.
 // Independent of primaryColor — a preset sets both together, but editing the color afterward
-// doesn't fall back to DEFAULT, since "WhatsApp look with a custom accent" is a valid combo.
+// doesn't fall back to DEFAULT, since "Telegram look with a custom accent" is a valid combo.
 enum WidgetTheme {
   DEFAULT
-  WHATSAPP
   TELEGRAM
 }
 
@@ -46,24 +45,6 @@ enum MessageContentType {
   AUDIO
 }
 
-// Which channel a message was sent/received over. Defaults to WEB so every message from before
-// this field existed (and every widget/test-drawer turn today) needs no backfill. Only the
-// WhatsApp webhook (src/app/api/webhooks/whatsapp/route.ts) ever writes WHATSAPP explicitly.
-enum MessageChannel {
-  WEB
-  WHATSAPP
-}
-
-// Meta's outbound delivery lifecycle for one specific WhatsApp message — see
-// Message.deliveryStatus's doc comment. Ordered so a later, out-of-order status webhook can never
-// regress an already-more-advanced state (see processStatusUpdate in the webhook route).
-enum MessageDeliveryStatus {
-  SENT
-  DELIVERED
-  READ
-  FAILED
-}
-
 enum VerificationPurpose {
   EMAIL_VERIFY
   PASSWORD_RESET
@@ -73,21 +54,6 @@ enum VerificationPurpose {
 enum TwoFactorMethod {
   EMAIL
   TOTP
-}
-
-// Reflects Meta's own connection health for this number (token revoked, number disconnected in
-// Meta Business Manager, etc.) — distinct from WhatsAppConnection.isActive, which is the seller's
-// own pause/live toggle. A connection can be CONNECTED but isActive: false (seller paused it), or
-// isActive: true but TOKEN_EXPIRED (seller never paused, Meta cut it off) — the two track
-// different things and shouldn't be collapsed into one flag.
-// BANNED is set from the "account_update" webhook field (see processAccountEvent in
-// src/app/api/webhooks/whatsapp/route.ts) when Meta disables the WABA — isActive is forced false
-// alongside it, and flips back to CONNECTED/true automatically if Meta later reinstates it.
-enum WhatsAppConnectionStatus {
-  CONNECTED
-  DISCONNECTED
-  TOKEN_EXPIRED
-  BANNED
 }
 
 model User {
@@ -205,8 +171,7 @@ model Bot {
   flows              Flow[]
   conversations      Conversation[]
   apiKeys            BotApiKey[]
-  whatsappConnection WhatsAppConnection?
-  whatsAppShortLinks WhatsAppShortLink[]
+  visitorPushSubscriptions VisitorPushSubscription[]
   pythonBot          PythonBot?
 
   @@index([userId])
@@ -215,8 +180,7 @@ model Bot {
 
 /// A bot owner's own Python file, run in an isolated sandbox (see src/lib/python-bot/sandbox.ts)
 /// in place of the Flow Studio graph entirely — the "whole-bot bypass" mode. At most one per Bot.
-/// While `enabled`, both runChatTurn (widget) and runWhatsAppTurn skip loading/stepping the Flow
-/// graph altogether and hand each inbound message straight to this code instead; a Bot with no
+/// While `enabled`, runChatTurn skips loading/stepping the Flow graph altogether and hand each inbound message straight to this code instead; a Bot with no
 /// PythonBot row (or one with enabled: false) behaves exactly as before this feature existed.
 model PythonBot {
   id        String   @id @default(cuid())
@@ -262,20 +226,14 @@ model Conversation {
   status        ConversationStatus @default(OPEN)
   /// Serialized engine EngineState ({ currentNodeId, variables, status }) — see src/engine/types.ts.
   engineState   Json               @default("{}")
-  /// When the customer last messaged in, per the channel's own delivered timestamp (not when we
-  /// finished processing it) — see src/lib/whatsapp/service-window.ts. Only ever set by the
-  /// WhatsApp webhook today; null for widget conversations, which have no such window to track.
-  lastInboundAt DateTime?
   /// Purely an Inbox organization concept — hides a conversation from the default list without
-  /// touching `status`, which the engine (runWhatsAppTurn/run-turn) reads to decide whether to
+  /// touching `status`, which the engine (run-turn.ts) reads to decide whether to
   /// keep replying. Archiving a HANDOFF or OPEN conversation doesn't change bot behavior at all.
   archived      Boolean            @default(false)
   /// The seller has blocked this visitor — the engine never runs and never replies for a blocked
-  /// conversation (same skip as HANDOFF — see runWhatsAppTurn), and it's excluded from "new
-  /// message" push notifications, but an inbound message still gets stored so the seller keeps a
-  /// record of what was sent. Purely our own concept: WhatsApp's Business Platform has no
-  /// business-blocks-customer API of its own (only the reverse), so this is enforced entirely on
-  /// our side by ignoring the customer rather than by anything Meta does differently.
+  /// conversation (same skip as HANDOFF — see runChatTurn), and it's excluded from "new message"
+  /// push notifications, but an inbound message still gets stored so the seller keeps a record
+  /// of what was sent.
   blocked       Boolean            @default(false)
   folderId      String?
   /// The Python Bot's own free-form memory for this conversation (see PythonBot above) — whatever
@@ -322,30 +280,21 @@ model Message {
   conversationId   String
   role             MessageRole
   /// For TEXT messages, the message text. For IMAGE/DOCUMENT/VIDEO/AUDIO messages, a `data:` URI
-  /// of the downloaded media bytes — no blob storage in this app (see Bot.avatarUrl's doc comment
-  /// above), so an inbound WhatsApp attachment's bytes live directly in this column, same as an
-  /// uploaded avatar's.
+  /// of the media bytes — no blob storage in this app (see Bot.avatarUrl's doc comment above), so
+  /// an attachment's bytes live directly in this column, same as an uploaded avatar's.
   content          String             @db.Text
   contentType      MessageContentType @default(TEXT)
-  /// Only set for an IMAGE/VIDEO/DOCUMENT message that had one — WhatsApp lets a customer attach
-  /// text alongside a photo, video, or document, which is worth keeping but doesn't belong in
-  /// `content` (the media bytes themselves).
+  /// Only set for an IMAGE/VIDEO/DOCUMENT message that had one — text shown alongside the media,
+  /// which doesn't belong in `content` (the media bytes themselves).
   caption          String?            @db.Text
-  /// Only set for a DOCUMENT message — the original filename WhatsApp reports (e.g.
-  /// "invoice.pdf"), shown in the Inbox instead of a generic "Document" label.
+  /// Only set for a DOCUMENT message — the original filename (e.g. "invoice.pdf"), shown in the
+  /// Inbox instead of a generic "Document" label.
   fileName         String?
   /// Only set for BOT messages produced by an "ai" node whose provider reported token usage —
   /// see src/engine/llm.ts. Null for message-node replies, USER messages, etc.
   promptTokens     Int?
   completionTokens Int?
-  channel          MessageChannel     @default(WEB)
   createdAt        DateTime           @default(now())
-  /// Meta's own message id (`wamid...`) — for an inbound message, captured off the webhook
-  /// payload so a seller's "reply to this message" (see replyToId below) can pass it back as
-  /// WhatsApp's own `context.message_id`; for an outbound one (BOT/AGENT), captured off Meta's
-  /// send response so later status webhooks (see deliveryStatus) and the Inbox's own reactions
-  /// can reference *this* message. Never set for a WEB-channel message.
-  waMessageId      String?
   /// Set when this message was sent as an explicit reply to an earlier one in the same
   /// conversation — the Inbox's swipe/reply-to-message action (src/lib/actions/inbox.ts). SetNull
   /// rather than cascading: deleting the quoted message shouldn't take this reply down with it,
@@ -354,20 +303,9 @@ model Message {
   /// Starred for later — purely an Inbox organization concept, like Conversation.archived; has no
   /// effect on engine/bot behavior.
   starred          Boolean            @default(false)
-  /// Emoji the customer reacted with on WhatsApp (a native WhatsApp reaction, delivered as its own
-  /// inbound webhook event) — null means no reaction, or one since removed (Meta reports removal
-  /// as a reaction event with an empty emoji). Keyed by the *target* message's waMessageId, so
-  /// this can land on a message of any role, not just ones from the customer.
-  customerReaction String?
-  /// Emoji the seller picked from the Inbox's own reaction picker — mirrors customerReaction but
-  /// from our side; sent to WhatsApp via sendWhatsAppReaction (meta-graph.ts) when this message
-  /// has a waMessageId to react to.
+  /// Emoji the seller picked from the Inbox's own reaction picker — purely an Inbox annotation,
+  /// like `starred`.
   agentReaction    String?
-  /// Outbound-only (BOT/AGENT role on a WHATSAPP-channel message): Meta's delivery lifecycle for
-  /// this specific message, from its own status webhooks (sent → delivered → read, or failed).
-  /// Null for a WEB-channel message (no such concept) or before Meta's first status callback
-  /// arrives — see processStatusUpdate in the webhook route.
-  deliveryStatus   MessageDeliveryStatus?
   /// True when this message was created by the Inbox's "forward" action rather than typed or
   /// replied directly — purely a "Forwarded" display label, no effect on delivery.
   forwarded        Boolean            @default(false)
@@ -377,7 +315,6 @@ model Message {
   replies      Message[]    @relation("MessageReplies")
 
   @@index([conversationId])
-  @@index([waMessageId])
   @@map("messages")
 }
 
@@ -414,62 +351,25 @@ model BotApiKey {
   @@map("bot_api_keys")
 }
 
-// The WhatsApp channel is independent of the widget's BotApiKey — a Bot can run one, the other,
-// both, or neither. One number per Bot (botId unique) and one Bot per number (phoneNumberId
-// unique) — Meta issues a distinct phoneNumberId per WhatsApp Business number, so this doubles as
-// the fast, join-free lookup inbound webhooks route by (findUnique on phoneNumberId hits its own
-// unique index directly, no Bot -> User traversal needed).
-model WhatsAppConnection {
-  id                 String                   @id @default(cuid())
-  botId              String                   @unique
-  wabaId             String
-  phoneNumberId      String                   @unique
-  displayPhoneNumber String
-  /// AES-256-GCM ciphertext (iv:authTag:ciphertext, base64 — see src/lib/crypto.ts), Meta's
-  /// long-lived access token for this number. Encrypted with WHATSAPP_TOKEN_ENCRYPTION_KEY, a
-  /// key deliberately separate from AUTH_SECRET/secret-crypto.ts's — rotating one never forces
-  /// rotating (or breaks decryption of) the other. Cleared to null on disconnect (see
-  /// disconnectWhatsApp in src/lib/actions/whatsapp.ts) — a revoked connection has no token
-  /// worth keeping around, encrypted or not.
-  accessToken        String?
-  status             WhatsAppConnectionStatus @default(CONNECTED)
-  /// The seller's own pause/live toggle — independent of `status` (Meta's connection health).
-  /// While false, the webhook still receives and stores inbound messages for the Inbox, but the
-  /// runtime engine must not process them or auto-reply.
-  isActive           Boolean                  @default(true)
-  connectedAt        DateTime                 @default(now())
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
+/// One row per browser/installed app a *customer* (visitor) turned notifications on in — the
+/// customer-side counterpart to PushSubscription (which is the seller's). Created from the
+/// installable chat page (/c/[publicKey], see src/components/widget/customer-push.tsx) and used to
+/// tell a visitor a reply arrived while they were away — see sendPushToVisitor in
+/// src/lib/push/send.ts. Keyed by `endpoint` (the push service's per-device URL, unique by
+/// construction) so re-subscribing the same device just refreshes it; (botId, visitorId) is the
+/// lookup when a reply needs delivering.
+model VisitorPushSubscription {
+  id        String   @id @default(cuid())
+  botId     String
+  visitorId String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
 
-  @@map("whatsapp_connections")
-}
-
-/// A WhatsApp click-to-chat link: visiting /l/{slug} redirects straight to a WhatsApp chat with
-/// this bot's connected number, message box already filled in with `message` — e.g. for pasting
-/// into ads, bios, or posts. See src/app/l/[slug]/route.ts.
-model WhatsAppShortLink {
-  id    String @id @default(cuid())
-  botId String
-  /// Random, URL-safe, unique across all bots (the redirect route looks up by this alone, not
-  /// scoped to a bot) — see newShortLinkSlug in src/lib/actions/whatsapp-short-links.ts.
-  slug  String @unique
-  /// The seller's own name for this link (e.g. "Instagram bio", "Facebook ad") — never shown to
-  /// whoever clicks it, just for telling links apart in the management list.
-  label String
-  /// Pre-filled into WhatsApp's message box for whoever clicks the link — they still have to hit
-  /// send themselves, same as any wa.me link.
-  message String @db.Text
-  /// Snapshot (E.164 digits, no leading +) of the bot's connected WhatsApp number at the moment
-  /// this link was created — kept even if the bot's connection is later replaced or disconnected,
-  /// so a link already shared out in the world keeps pointing at the right number.
-  phoneNumber String
-  clickCount  Int      @default(0)
-  createdAt   DateTime @default(now())
-
-  bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
-
-  @@index([botId])
-  @@map("whatsapp_short_links")
+  @@index([botId, visitorId])
+  @@map("visitor_push_subscriptions")
 }

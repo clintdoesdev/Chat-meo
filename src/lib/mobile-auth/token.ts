@@ -1,7 +1,6 @@
 import { jwtVerify, SignJWT } from "jose";
 
-// Deliberately a separate secret from AUTH_SECRET (the web session's NextAuth JWT) — same
-// reasoning as WHATSAPP_TOKEN_ENCRYPTION_KEY being its own key (src/lib/crypto.ts): rotating one
+// Deliberately a separate secret from AUTH_SECRET (the web session's NextAuth JWT): rotating one
 // never forces rotating (or invalidates) the other. A leaked/rotated mobile API secret signs
 // every native-app user out; it should never also sign out every browser session, and vice versa.
 const ISSUER = "chatmeo-mobile-api";

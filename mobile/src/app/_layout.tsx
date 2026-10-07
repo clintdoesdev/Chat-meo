@@ -43,8 +43,8 @@ export default function RootLayout() {
     if (ready && token) registerForPushNotifications();
   }, [ready, token]);
 
-  // A handoff push carries the specific conversation's id in its FCM data payload (see
-  // notifyHandoff in the WhatsApp webhook route) — deep-link straight into it so answering doesn't
+  // A handoff/new-message push carries the specific conversation's id in its FCM data payload
+  // (see src/lib/push/send.ts on the server) — deep-link straight into it so answering doesn't
   // require finding it again in the list. Falls back to the plain Inbox for any notification that
   // has no conversationId (the "send test push" diagnostic, mainly).
   useEffect(() => {

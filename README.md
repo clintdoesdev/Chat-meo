@@ -25,75 +25,50 @@ Open [http://localhost:3000](http://localhost:3000).
 - `npm run build` — production build
 - `npm run lint` — ESLint
 
-## WhatsApp Business setup
+## How customers chat with a bot
 
-Connecting a bot to WhatsApp (the "WhatsApp" card in a bot's Deploy & channels tab) uses Meta's
-Embedded Signup flow, driven as a **full-page redirect** rather than the Facebook JS SDK's popup
-— the popup depends on a live `window.opener` reference back to the tab that opened it, which
-mobile browsers frequently break silently (the signup completes on Meta's side, but the
-originating tab never hears about it). A redirect has no such dependency: clicking "Connect
-WhatsApp" navigates to `/api/whatsapp/connect/start`, which sends the browser to Meta, and Meta
-sends it straight back to `/api/whatsapp/connect/callback` when done — see
-`src/lib/whatsapp/meta-graph.ts`'s `buildEmbeddedSignupUrl`.
+1. **Bot → automation.** Every customer message runs through the bot's Flow (or Python Bot). The
+   bot answers inline.
+2. **Handoff to a human.** When the flow hands off (or the seller takes over from the Inbox), the
+   bot goes quiet for that customer, and every new customer message pushes the seller a
+   "New message" notification that deep-links straight to the conversation (`/app/inbox?c=…`).
+3. **Customer web app.** Each bot has a customer chat app at `/c/<publicKey>` (bot settings →
+   "Customer chat app" — copy the link). It's a full-screen chat customers can install to their
+   home screen (its own name, icon and color, per bot), with a bell to turn on notifications. When
+   the seller replies from the Inbox (web or mobile app), the reply appears live in the open chat
+   and is pushed to every device the customer turned notifications on for.
+   The embeddable widget (`widget.js`) is the same chat in an iframe; browsers don't allow
+   notifications inside iframes, so during a handoff it offers a "Get notified" link that opens the
+   app in the same conversation.
 
-This needs four environment variables. Without them, the WhatsApp card shows a "not configured"
-message instead of a connect button.
+## Notifications setup
 
-1. Create (or open) an app at the [Meta App Dashboard](https://developers.facebook.com/apps) and
-   add the **WhatsApp** product.
-2. **`META_APP_ID`** — App Dashboard → Settings → Basic → *App ID*.
-3. **`META_APP_SECRET`** — same page, *App Secret* (click "Show"). Server-only — never sent to
-   the browser.
-4. **`META_CONFIG_ID`** — App Dashboard → WhatsApp → Embedded Signup → Configurations → create a
-   configuration (Coexistence is the recommended default so sellers keep their existing WhatsApp
-   Business App and chat history) → copy its configuration ID.
-5. **`WHATSAPP_TOKEN_ENCRYPTION_KEY`** — encrypts the long-lived access token Meta issues before
-   it's stored (`src/lib/crypto.ts`). Generate one locally:
-   ```bash
-   openssl rand -base64 33
-   ```
-6. **Register the redirect URI** — under **Facebook Login for Business → Settings → Client
-   OAuth settings**, add `https://<your-domain>/api/whatsapp/connect/callback` to **Valid OAuth
-   Redirect URIs**, then Save. This must match exactly (scheme, host, path) or Meta rejects the
-   redirect outright. ("Login with the JavaScript SDK" and its allowed-domains field are *not*
-   needed for this flow — they're only relevant if something else in the app used the JS SDK's
-   popup login, which nothing does.)
+Both seller and customer notifications use Web Push and need a VAPID key pair — **without it no
+notifications are sent at all** (everything else keeps working):
 
-Add all four env vars to `.env` (see `.env.example`) and restart the dev server.
+```bash
+npx web-push generate-vapid-keys
+```
 
-### Inbound webhook
+Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (see `.env.example`)
+and redeploy (the public key is baked into the client bundle at build time). Don't rotate the keys
+casually: subscriptions are tied to the key they were made with. If you must, the apps re-subscribe
+automatically on each device's next visit.
 
-Once a bot is connected, `src/app/api/webhooks/whatsapp/route.ts` is the single endpoint that
-receives messages for *every* connected bot — Meta routes each delivery to the right bot itself
-via `phone_number_id`, so there's nothing per-bot to configure here beyond the one-time webhook
-setup below.
+How delivery stays reliable:
 
-1. **`WHATSAPP_WEBHOOK_VERIFY_TOKEN`** — a string you make up yourself (not from Meta). Generate
-   one locally:
-   ```bash
-   openssl rand -hex 24
-   ```
-2. In the App Dashboard → WhatsApp → Configuration → Webhook, set the callback URL to
-   `https://<your-domain>/api/webhooks/whatsapp` and paste the same token into "Verify token".
-   Meta immediately calls the URL with `hub.mode=subscribe`; the route echoes `hub.challenge`
-   back only if the token matches, which confirms the subscription.
-3. Under "Webhook fields", subscribe to **messages** (required) and **account_update**
-   (optional but recommended — it's what lets the app detect a WABA ban and email you; see
-   below). No other field is read.
+- Pushes are sent with `Urgency: high` (wakes phones in battery-saver/Doze immediately) and a 24h
+  TTL (queued for devices that are offline), with one retry on transient push-service errors.
+- Dead subscriptions (404/410 from the push service) are pruned automatically.
+- Every page load re-syncs the device's current subscription with the server, and both service
+  workers handle `pushsubscriptionchange` (via `/api/push/resubscribe`), so a subscription the
+  browser rotates in the background keeps working.
+- One notification per conversation, updated in place (`tag` + `renotify`) instead of a stack.
 
-### Ban alert email
+Platform notes:
 
-If **account_update** is subscribed above, `processAccountEvent` in the webhook route watches
-for Meta disabling a connected WABA and, when it sees one, marks that bot's connection
-`BANNED` (pausing it automatically) and emails the bot owner via the existing Resend setup
-(`RESEND_API_KEY`/`EMAIL_FROM` in `.env.example` — already used for verification/2FA/security
-emails, nothing extra to configure here). It emails again, and un-pauses the bot, if Meta
-later reinstates the WABA. This is best-effort: Meta doesn't publish a machine-checkable schema
-for `account_update`, so the parser (`extractAccountEvents` in
-`src/lib/whatsapp/webhook-payload.ts`) only acts on the two states documented with reasonable
-confidence (`banned_info.waba_ban_state: "DISABLE"`/`"REINSTATE"`, or a bare `event: "DISABLED"`)
-rather than guessing at the rest — it has not been verified against a live delivery.
-
-This is a local-network-only deployment, so Meta can't reach `localhost` directly for either the
-verification handshake or live delivery; testing the inbound flow end-to-end requires a real
-public HTTPS URL (e.g. a Vercel deploy, or a tunnel like ngrok pointed at your dev server).
+- **Android / desktop Chrome, Edge, Firefox:** works in the browser; installing the app is optional.
+- **iPhone / iPad (iOS 16.4+):** Apple only allows web push for a home-screen app. The customer app
+  shows the steps (Share → Add to Home Screen) and the seller dashboard is installable the same way
+  (`/chatmeo.webmanifest`).
+- The native Android app (`mobile/`) uses FCM (`FIREBASE_SERVICE_ACCOUNT_JSON`) for seller alerts.

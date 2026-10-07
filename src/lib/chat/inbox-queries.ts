@@ -15,9 +15,6 @@ export type ConversationSummary = {
   archived: boolean;
   blocked: boolean;
   folderId: string | null;
-  // Same signal sendAgentReplyForUser already uses to route the reply — a widget conversation
-  // never gets a WhatsApp webhook hit, so lastInboundAt stays null for it forever.
-  channel: "WHATSAPP" | "WEB";
   // True when the last message is from the customer and the seller hasn't opened this
   // conversation since (see Conversation.lastReadAt's doc comment) — independent of `status`, so
   // a HANDOFF conversation the seller has already looked at doesn't stay flagged forever.
@@ -53,7 +50,6 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
       archived: true,
       blocked: true,
       folderId: true,
-      lastInboundAt: true,
       lastReadAt: true,
       _count: { select: { messages: true } },
       messages: {
@@ -81,7 +77,6 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
         archived: conversation.archived,
         blocked: conversation.blocked,
         folderId: conversation.folderId,
-        channel: conversation.lastInboundAt !== null ? "WHATSAPP" : "WEB",
         unread:
           lastMessage?.role === "USER" &&
           (!conversation.lastReadAt || conversation.lastReadAt < lastMessage.createdAt),
@@ -98,7 +93,6 @@ export type ConversationDetail = {
   archived: boolean;
   blocked: boolean;
   folderId: string | null;
-  channel: "WHATSAPP" | "WEB";
   botName: string;
   botSlug: string;
   messages: {
@@ -124,13 +118,8 @@ export type ConversationDetail = {
       caption: string | null;
       fileName: string | null;
     } | null;
-    // Emoji each side reacted with — either can be null/absent. See Message.customerReaction and
-    // .agentReaction's schema doc comments.
-    customerReaction: string | null;
+    // The seller's own Inbox reaction — see Message.agentReaction's schema doc comment.
     agentReaction: string | null;
-    // Outbound-only (BOT/AGENT + WhatsApp) delivery lifecycle — null for a WEB message or before
-    // Meta's first status callback. See Message.deliveryStatus's schema doc comment.
-    deliveryStatus: "SENT" | "DELIVERED" | "READ" | "FAILED" | null;
     // True for a message created by the Inbox's "forward" action — see forwardMessage in inbox.ts.
     forwarded: boolean;
   }[];
@@ -150,7 +139,6 @@ export async function getConversationMessagesForUser(userId: string, conversatio
       archived: true,
       blocked: true,
       folderId: true,
-      lastInboundAt: true,
       bot: { select: { name: true, slug: true, userId: true } },
       messages: {
         orderBy: { createdAt: "asc" },
@@ -165,9 +153,7 @@ export async function getConversationMessagesForUser(userId: string, conversatio
           starred: true,
           replyToId: true,
           replyTo: { select: { id: true, role: true, content: true, contentType: true, caption: true, fileName: true } },
-          customerReaction: true,
           agentReaction: true,
-          deliveryStatus: true,
           forwarded: true,
         },
       },
@@ -177,7 +163,7 @@ export async function getConversationMessagesForUser(userId: string, conversatio
   if (!conversation || conversation.bot.userId !== userId) return null;
 
   // Opening a conversation is what "read" means here. Deferred via after() (same pattern as the
-  // handoff push in the WhatsApp webhook) rather than awaited or fire-and-forget — a serverless
+  // handoff push in run-turn.ts) rather than awaited or fire-and-forget — a serverless
   // function can freeze/tear down as soon as it returns its response, which would silently drop a
   // bare unawaited promise before this write actually lands.
   after(() =>
@@ -194,7 +180,6 @@ export async function getConversationMessagesForUser(userId: string, conversatio
     archived: conversation.archived,
     blocked: conversation.blocked,
     folderId: conversation.folderId,
-    channel: conversation.lastInboundAt !== null ? "WHATSAPP" : "WEB",
     botName: conversation.bot.name,
     botSlug: conversation.bot.slug,
     messages: conversation.messages.map((m) => ({
@@ -208,9 +193,7 @@ export async function getConversationMessagesForUser(userId: string, conversatio
       starred: m.starred,
       replyToId: m.replyToId,
       replyTo: m.replyTo,
-      customerReaction: m.customerReaction,
       agentReaction: m.agentReaction,
-      deliveryStatus: m.deliveryStatus,
       forwarded: m.forwarded,
     })),
   };

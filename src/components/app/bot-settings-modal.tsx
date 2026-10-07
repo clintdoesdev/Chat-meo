@@ -6,7 +6,6 @@ import { ColorPicker } from "@/components/color-picker";
 import { ActionsCloseIcon, ActionsDuplicateIcon, ActionsUploadIcon } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { Toast } from "@/components/studio/toast";
-import { WhatsAppConnectPanel } from "@/components/app/whatsapp-connect-panel";
 import {
   addAllowedDomain,
   getEmbedConfig,
@@ -23,12 +22,11 @@ const MAX_AVATAR_BYTES = 200_000;
 type Tab = "general" | "embed";
 
 // Chatmeo/Midnight/Sunset are just a curated primaryColor — the widget's default look already
-// derives from that one value (see lightenHex() in the widget page). WhatsApp/Telegram additionally
+// derives from that one value (see lightenHex() in the widget page). Telegram additionally
 // switch on a platform-styled header/background/bubble treatment (see widget.css's
 // [data-cm-theme] rules) alongside their accent color. Capped at 5 per the design brief.
 const THEME_PRESETS: { name: string; color: string; theme: WidgetTheme }[] = [
   { name: "Chatmeo", color: "#FF5C16", theme: "DEFAULT" },
-  { name: "WhatsApp", color: "#25D366", theme: "WHATSAPP" },
   { name: "Telegram", color: "#2AABEE", theme: "TELEGRAM" },
   { name: "Midnight", color: "#7C5CFF", theme: "DEFAULT" },
   { name: "Sunset", color: "#FF4D8D", theme: "DEFAULT" },
@@ -154,7 +152,7 @@ export function BotSettingsModal({
     });
   }
 
-  const directLink = config ? `${origin}/widget/${config.publicKey}` : "";
+  const directLink = config ? `${origin}/c/${config.publicKey}` : "";
   const snippet =
     config &&
     buildEmbedSnippet({
@@ -308,7 +306,7 @@ export function BotSettingsModal({
                     </div>
 
                     <div>
-                      <label className={labelClass()}>Live link</label>
+                      <label className={labelClass()}>Customer chat app</label>
                       <div className="flex items-center gap-2">
                         <code className="flex-1 overflow-x-auto whitespace-nowrap rounded-[13px] border border-line-2 bg-card-2 px-3.5 py-2.5 text-[11.5px] text-text/90">
                           {directLink}
@@ -332,8 +330,9 @@ export function BotSettingsModal({
                         </button>
                       </div>
                       <p className="mt-1.5 text-[11px] text-muted">
-                        A standalone page anyone can open to chat with this bot directly — no
-                        embedding required. Share it as-is.
+                        Share this with customers. It opens a full-screen chat they can install
+                        as an app on their phone — and they get a notification whenever you reply
+                        from the Inbox.
                       </p>
                     </div>
 
@@ -462,11 +461,6 @@ export function BotSettingsModal({
                         Paste this before <code>&lt;/body&gt;</code> on any page you want the chat
                         bubble to appear on.
                       </p>
-                    </div>
-
-                    <div>
-                      <label className={labelClass()}>WhatsApp</label>
-                      <WhatsAppConnectPanel botId={botId} />
                     </div>
 
                     <div>

@@ -6,9 +6,8 @@ import { fontFamily } from "@/theme/fonts";
 
 /** No customer-photo field exists anywhere in the schema, so this is always the orange-gradient
  * fallback — either initials (for a real name, like a bot's) or a generic contact glyph (for a
- * WhatsApp visitorId, which is just the customer's raw phone number — slicing "2349035162263"
- * down to "23" isn't an initial, it's the country code, and it reads like an unread-count badge
- * next to one). Pass `isPhoneNumber` for any label that's an identifier rather than a name. */
+ * customer's visitorId, a generated identifier whose first two characters aren't initials of
+ * anything). Pass `isPhoneNumber` for any label that's an identifier rather than a name. */
 export function Avatar({
   label,
   size = 44,

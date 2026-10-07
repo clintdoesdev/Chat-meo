@@ -11,7 +11,8 @@ export async function OPTIONS(request: NextRequest) {
 
 /**
  * Lets the widget restore a returning visitor's conversation on load, instead of starting a
- * fresh one every time the iframe re-opens. Scoped by (botPublicKey, visitorId) together —
+ * fresh one every time the iframe re-opens — and, polled while the chat is open, is how a
+ * human's reply from the Inbox shows up live. Scoped by (botPublicKey, visitorId) together —
  * visitorId is effectively a bearer credential here (same trust model /api/chat already uses
  * for that pair), so this intentionally never lists or searches across visitors.
  */
@@ -54,20 +55,25 @@ export async function GET(request: NextRequest) {
       status: true,
       messages: {
         orderBy: { createdAt: "asc" },
-        select: { role: true, content: true, contentType: true, caption: true },
+        select: { id: true, role: true, content: true, contentType: true, caption: true, createdAt: true },
       },
     },
   });
 
   if (!conversation) {
-    return NextResponse.json({ found: false, messages: [], ended: false }, { headers: cors });
+    return NextResponse.json({ found: false, messages: [], ended: false, status: null }, { headers: cors });
   }
 
   return NextResponse.json(
     {
       found: true,
       messages: conversation.messages,
-      ended: conversation.status === "RESOLVED" || conversation.status === "HANDOFF",
+      // The conversation's lifecycle status — HANDOFF means a human has it, and the chat page
+      // shows that (and keeps polling for their reply) instead of treating the chat as over.
+      status: conversation.status,
+      // Kept for headless integrations written against the old response shape. Nothing ends a
+      // conversation for good any more: a RESOLVED one restarts the bot on the next message.
+      ended: false,
     },
     { headers: cors },
   );

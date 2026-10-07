@@ -19,27 +19,24 @@ import {
   ActionsArchiveIcon,
   ActionsSearchIcon,
   ActionsTrashIcon,
-  ChannelsWhatsappIcon,
   ChannelsWidgetIcon,
 } from "@/components/icons";
 import { deleteConversation, getConversations, setConversationArchived } from "@/lib/api/endpoints";
 import type { ConversationDto, ConversationsResponse } from "@/lib/api/types";
 import { useCachedQuery } from "@/lib/cache/use-cached-query";
 import { formatRelativeTime } from "@/lib/format-time";
-import { formatPhoneNumber } from "@/lib/format-phone";
 import { colors, radius, spacing } from "@/theme/tokens";
 import { fontFamily } from "@/theme/fonts";
 
-type FilterKey = "all" | "unread" | "whatsapp" | "widget";
+type FilterKey = "all" | "unread" | "handoff";
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
-  { key: "whatsapp", label: "WhatsApp" },
-  { key: "widget", label: "Widget" },
+  { key: "handoff", label: "Needs you" },
 ];
 
-// Short enough that a new inbound WhatsApp message shows up without a manual pull, cheap enough
+// Short enough that a new customer message shows up without a manual pull, cheap enough
 // (one lightweight list query) not to matter for battery/data while the Inbox is open.
 const POLL_INTERVAL_MS = 8000;
 
@@ -66,8 +63,7 @@ export default function InboxScreen() {
       .filter((c) => !c.archived)
       .filter((c) => {
         if (filter === "unread") return c.unread;
-        if (filter === "whatsapp") return c.channel === "WHATSAPP";
-        if (filter === "widget") return c.channel === "WEB";
+        if (filter === "handoff") return c.status === "HANDOFF";
         return true;
       })
       .filter((c) => {
@@ -196,9 +192,8 @@ function ConversationRow({
   onArchive: () => void;
   onDelete: () => void;
 }) {
-  const isWhatsApp = conversation.channel === "WHATSAPP";
-  const ChannelIcon = isWhatsApp ? ChannelsWhatsappIcon : ChannelsWidgetIcon;
-  const contact = isWhatsApp ? formatPhoneNumber(conversation.visitorId) : conversation.visitorId;
+  const ChannelIcon = ChannelsWidgetIcon;
+  const contact = conversation.visitorId;
 
   return (
     <Swipeable
@@ -214,7 +209,7 @@ function ConversationRow({
       )}
     >
       <Pressable onPress={onPress} style={styles.row}>
-        <Avatar label={contact} isPhoneNumber={isWhatsApp} />
+        <Avatar label={contact} isPhoneNumber />
         <View style={styles.rowBody}>
           <View style={styles.rowTopLine}>
             <Text style={styles.rowTitle} numberOfLines={1}>

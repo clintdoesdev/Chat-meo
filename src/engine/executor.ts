@@ -21,14 +21,11 @@ const LOOP_GUARD_MESSAGE = "Something went wrong on our end — let's start over
 // Every non-AI node's optional pre-send pause (see e.g. ReplyNode.data.delaySeconds,
 // LogicNode.data.delaySeconds) — capped well short of typical serverless function timeouts,
 // since on synchronous channels (the web widget, the Studio Test drawer) this blocks the
-// visitor's own request for the full duration; on WhatsApp it's safely backgrounded, but the cap
-// stays the same everywhere for one predictable ceiling.
+// visitor's own request for the full duration.
 export const MAX_NODE_DELAY_SECONDS = 120;
-// WhatsApp's own hard cap on a media message's caption (Meta rejects anything longer) — applied
-// uniformly across channels for consistent behavior rather than only when this happens to be a
-// WhatsApp conversation. A ReplyNode's message longer than this sends as its own separate reply
-// right after the image instead of as the image's caption — see the "reply" case below. Mirrored
-// (as a defensive re-check, not the source of truth) in src/lib/whatsapp/meta-graph.ts.
+// Cap on an image reply's caption — a ReplyNode's message longer than this sends as its own
+// separate reply right after the image instead of as the image's caption, which keeps long text
+// readable instead of cramped under a photo — see the "reply" case below.
 export const MAX_IMAGE_CAPTION_LENGTH = 1024;
 
 function sleep(ms: number): Promise<void> {
