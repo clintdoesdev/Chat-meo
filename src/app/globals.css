@@ -598,3 +598,27 @@ body {
 .inbox-tile-in {
   animation: inbox-tile-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* WhatsApp-style chat surfaces (Inbox conversation + customer chat), in Chatmeo orange. */
+.wa-wallpaper {
+  background-color: #0b0b0b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='rgba%28255%2C255%2C255%2C0.045%29' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M30 40c-8 0-14 6-14 13 0 4 2 7 5 10l-2 7 7-3c1 0 3 1 4 1 8 0 14-6 14-13s-6-15-14-15z'/%3E%3Ccircle cx='25' cy='53' r='1.5'/%3E%3Ccircle cx='34' cy='53' r='1.5'/%3E%3Cpath d='M96 22l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/%3E%3Crect x='160' y='24' width='26' height='20' rx='4'/%3E%3Ccircle cx='173' cy='34' r='5'/%3E%3Cpath d='M166 24l3-5h8l3 5'/%3E%3Cpath d='M210 70c0-6 5-10 10-10s10 4 10 10c0 8-10 14-10 14s-10-6-10-14z'/%3E%3Cpath d='M40 120h28v18H40zM46 120v-6a8 8 0 0116 0v6'/%3E%3Cpath d='M110 100c10 0 18 8 18 18s-8 18-18 18-18-8-18-18 8-18 18-18zM104 114h0M116 114h0M103 124c4 4 10 4 14 0'/%3E%3Cpath d='M170 112l18 18M188 112l-18 18'/%3E%3Ccircle cx='179' cy='121' r='14'/%3E%3Cpath d='M20 190q10-14 20 0t20 0'/%3E%3Cpath d='M84 176v28M70 190h28'/%3E%3Cpath d='M140 176h30l-6 26h-18z'/%3E%3Cpath d='M170 182h6a5 5 0 010 10h-8'/%3E%3Cpath d='M206 170l14 8-14 8z'/%3E%3Crect x='198' y='164' width='34' height='28' rx='6'/%3E%3Cpath d='M60 228a6 6 0 1012 0 6 6 0 10-12 0zM120 216l6 10h-12z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 240px;
+}
+
+/* Bubble tails — a small separate element (bubbles clip their own overflow for images), shown
+   only on the first bubble of a run from the same side. Color comes from a bg-* class. */
+.wa-tail {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 13px;
+}
+.wa-tail-out {
+  right: -8px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.wa-tail-in {
+  left: -8px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}

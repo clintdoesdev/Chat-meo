@@ -16,6 +16,8 @@ type ChatMessage = {
   // Undefined/omitted means plain text, same as Message.contentType's default.
   contentType?: "TEXT" | "IMAGE";
   caption?: string | null;
+  /** When it was sent (ms) — the server's createdAt for loaded history, now for live messages. */
+  at: number;
 };
 
 type ConversationStatus = "OPEN" | "RESOLVED" | "HANDOFF";
@@ -32,6 +34,7 @@ type HistoryMessage = {
   content: string;
   contentType?: "TEXT" | "IMAGE";
   caption?: string | null;
+  createdAt?: string;
 };
 
 type HistoryResponse = {
@@ -40,7 +43,11 @@ type HistoryResponse = {
   status: ConversationStatus | null;
 };
 
-type ChatReply = { content: string; contentType?: "TEXT" | "IMAGE"; caption?: string };
+type ChatReply = {
+  content: string;
+  contentType?: "TEXT" | "IMAGE";
+  caption?: string;
+};
 
 type ChatResponse = { replies: ChatReply[]; status: string };
 
@@ -51,7 +58,11 @@ const HANDOFF_POLL_MS = 3000;
 
 const STRIP_DISMISS_KEY = "chatmeo_notify_strip_dismissed";
 
-const ROLE_MAP: Record<HistoryMessage["role"], Role> = { USER: "user", BOT: "bot", AGENT: "agent" };
+const ROLE_MAP: Record<HistoryMessage["role"], Role> = {
+  USER: "user",
+  BOT: "bot",
+  AGENT: "agent",
+};
 
 function toChatMessage(
   role: Role,
@@ -59,8 +70,66 @@ function toChatMessage(
   contentType?: "TEXT" | "IMAGE",
   caption?: string | null,
   id: string = newId(),
+  at: number = Date.now(),
 ): ChatMessage {
-  return { id, role, content, contentType, caption };
+  return { id, role, content, contentType, caption, at };
+}
+
+function fromHistory(m: HistoryMessage): ChatMessage {
+  return toChatMessage(
+    ROLE_MAP[m.role],
+    m.content,
+    m.contentType,
+    m.caption,
+    m.id,
+    m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
+  );
+}
+
+function clockTime(at: number): string {
+  return new Date(at).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** "Today" / "Yesterday" / "September 12, 2026" — the date pills between days. */
+function dayLabel(at: number): string {
+  const date = new Date(at);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (at >= startOfToday) return "Today";
+  if (at >= startOfToday - 86_400_000) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+type LogItem = { kind: "day"; key: string; label: string } | { kind: "message"; message: ChatMessage; first: boolean };
+
+/** Day pills plus "first of a run from this side" (which gets the bubble tail), WhatsApp-style. */
+function buildLog(messages: ChatMessage[]): LogItem[] {
+  const items: LogItem[] = [];
+  let lastDay = "";
+  let lastSide: "us" | "them" | null = null;
+  for (const message of messages) {
+    const day = new Date(message.at).toDateString();
+    if (day !== lastDay) {
+      items.push({
+        kind: "day",
+        key: `day-${message.id}`,
+        label: dayLabel(message.at),
+      });
+      lastDay = day;
+      lastSide = null;
+    }
+    const side = message.role === "user" ? "us" : "them";
+    items.push({ kind: "message", message, first: side !== lastSide });
+    lastSide = side;
+  }
+  return items;
 }
 
 /** Two transcripts read the same to the customer — used so a poll that brings back nothing new
@@ -117,7 +186,9 @@ export function WidgetChat({
 
   const isApp = mode === "app";
   const handoff = status === "HANDOFF";
-  const leadIn = useRef<ChatMessage[]>(welcomeMessage ? [toChatMessage("bot", welcomeMessage, undefined, null, "welcome")] : []);
+  const leadIn = useRef<ChatMessage[]>(
+    welcomeMessage ? [toChatMessage("bot", welcomeMessage, undefined, null, "welcome")] : [],
+  );
 
   /** Requests from the iframe tell the server which site embedded it (document.referrer is the
    * parent page — see resolveEmbedHostname in src/lib/chat/origin-check.ts). The app is a
@@ -185,7 +256,10 @@ export function WidgetChat({
   }, []);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    listRef.current?.scrollTo({
+      top: listRef.current.scrollHeight,
+      behavior: "smooth",
+    });
   }, [messages, sending]);
 
   const fetchHistory = useCallback(async (): Promise<HistoryResponse | null> => {
@@ -210,10 +284,7 @@ export function WidgetChat({
     try {
       const data = await fetchHistory();
       if (!data?.found || sendingRef.current) return;
-      const next = [
-        ...leadIn.current,
-        ...data.messages.map((m) => toChatMessage(ROLE_MAP[m.role], m.content, m.contentType, m.caption, m.id)),
-      ];
+      const next = [...leadIn.current, ...data.messages.map(fromHistory)];
       setMessages((prev) => (sameTranscript(prev, next) ? prev : next));
       setStatus(data.status);
     } finally {
@@ -236,10 +307,9 @@ export function WidgetChat({
     (async () => {
       const data = await fetchHistory();
       if (data?.found) {
-        setMessages([
-          ...leadIn.current,
-          ...data.messages.map((m) => toChatMessage(ROLE_MAP[m.role], m.content, m.contentType, m.caption, m.id)),
-        ]);
+        const firstAt = data.messages[0]?.createdAt ? new Date(data.messages[0].createdAt).getTime() : Date.now();
+        leadIn.current = leadIn.current.map((m) => ({ ...m, at: firstAt }));
+        setMessages([...leadIn.current, ...data.messages.map(fromHistory)]);
         setStatus(data.status);
         setReady(true);
         return;
@@ -255,9 +325,12 @@ export function WidgetChat({
   // into view (switching back to the tab/app is exactly when someone expects to see a reply).
   useEffect(() => {
     if (!ready) return;
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") void syncFromServer();
-    }, handoff ? HANDOFF_POLL_MS : POLL_MS);
+    const interval = setInterval(
+      () => {
+        if (document.visibilityState === "visible") void syncFromServer();
+      },
+      handoff ? HANDOFF_POLL_MS : POLL_MS,
+    );
     const onVisible = () => {
       if (document.visibilityState === "visible") void syncFromServer();
     };
@@ -284,7 +357,11 @@ export function WidgetChat({
       const res = await fetch("/api/chat?stream=1", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...embedHostHeader() },
-        body: JSON.stringify({ botPublicKey, visitorId: resolvedVisitorId, message: userMessage }),
+        body: JSON.stringify({
+          botPublicKey,
+          visitorId: resolvedVisitorId,
+          message: userMessage,
+        }),
       });
 
       // Rejections (bot not found, origin not allowed, rate limited) are decided before the
@@ -408,40 +485,24 @@ export function WidgetChat({
       )}
 
       <div ref={listRef} className="cm-log" aria-live="polite">
-        {messages.map((message) => (
-          <div key={message.id} className={`cm-row ${message.role === "user" ? "cm-user" : ""}`}>
-            {message.role !== "user" && (
-              <span className={`cm-avatar${message.role === "agent" ? " cm-avatar-agent" : ""}`} aria-hidden="true">
-                {message.role === "agent" ? <PersonDot /> : <MeoDot />}
-              </span>
-            )}
-            <div className="cm-bubble-wrap">
-              {message.role === "agent" && <div className="cm-sender">{botName} team</div>}
-              <div
-                className={`cm-bubble cm-${message.role === "agent" ? "bot cm-agent" : message.role}${message.contentType === "IMAGE" ? " cm-bubble-image" : ""}`}
-              >
-                {message.contentType === "IMAGE" ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
-                    <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
-                    {message.caption && <div className="cm-caption">{formatMessage(message.caption, "cm-link")}</div>}
-                  </>
-                ) : (
-                  formatMessage(message.content, "cm-link")
-                )}
-              </div>
+        {buildLog(messages).map((item) =>
+          item.kind === "day" ? (
+            <div key={item.key} className="cm-day">
+              {item.label}
             </div>
-          </div>
-        ))}
+          ) : (
+            <MessageBubble key={item.message.id} message={item.message} first={item.first} botName={botName} />
+          ),
+        )}
         {sending && (
-          <div className="cm-row">
-            <span className="cm-avatar" aria-hidden="true">
-              <MeoDot />
-            </span>
-            <div className="cm-typing">
-              <span />
-              <span />
-              <span />
+          <div className="cm-row cm-first">
+            <div className="cm-bubble-wrap">
+              <span className="cm-tail cm-tail-in" aria-hidden="true" />
+              <div className="cm-bubble cm-bot cm-typing" aria-label={`${botName} is typing`}>
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
           </div>
         )}
@@ -452,18 +513,20 @@ export function WidgetChat({
 
       <div className="cm-inputbar">
         <div className="cm-inputrow">
-          <input
-            className="cm-input"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") handleSend();
-            }}
-            disabled={!ready || sending}
-            placeholder="Type a message…"
-            aria-label="Message"
-            enterKeyHint="send"
-          />
+          <div className="cm-inputpill">
+            <input
+              className="cm-input"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") handleSend();
+              }}
+              disabled={!ready || sending}
+              placeholder="Message"
+              aria-label="Message"
+              enterKeyHint="send"
+            />
+          </div>
           <button
             type="button"
             className="cm-send"
@@ -471,7 +534,7 @@ export function WidgetChat({
             disabled={!ready || sending || !input.trim()}
             aria-label="Send"
           >
-            <CommsSendIcon size={13} />
+            <CommsSendIcon size={20} />
           </button>
         </div>
       </div>
@@ -479,20 +542,35 @@ export function WidgetChat({
   );
 }
 
-function MeoDot() {
+function MessageBubble({ message, first, botName }: { message: ChatMessage; first: boolean; botName: string }) {
+  const mine = message.role === "user";
+  const image = message.contentType === "IMAGE";
   return (
-    <svg width="12" height="12" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="24" cy="30" r="4.4" fill="var(--cm-primary)" />
-      <circle cx="40" cy="30" r="4.4" fill="var(--cm-primary)" />
-    </svg>
-  );
-}
-
-function PersonDot() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="var(--cm-primary)" aria-hidden="true">
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z" />
-    </svg>
+    <div className={`cm-row${mine ? " cm-user" : ""}${first ? " cm-first" : ""}`}>
+      <div className="cm-bubble-wrap">
+        {first && <span className={`cm-tail ${mine ? "cm-tail-out" : "cm-tail-in"}`} aria-hidden="true" />}
+        <div className={`cm-bubble ${mine ? "cm-user" : "cm-bot"}${image ? " cm-bubble-image" : ""}`}>
+          {message.role === "agent" && <span className="cm-sender">{botName} team</span>}
+          {image ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
+              <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
+              {message.caption && (
+                <div className="cm-caption">
+                  {formatMessage(message.caption, "cm-link")}
+                  <span className="cm-meta-spacer" aria-hidden="true" />
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {formatMessage(message.content, "cm-link")}
+              <span className="cm-meta-spacer" aria-hidden="true" />
+            </>
+          )}
+          <span className="cm-meta">{clockTime(message.at)}</span>
+        </div>
+      </div>
+    </div>
   );
 }

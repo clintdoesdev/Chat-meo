@@ -21,6 +21,7 @@ import {
   CommsUserIcon,
   StatusWarningIcon,
 } from "@/components/icons";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatMessage } from "@/components/format-message";
 import { MeoMark } from "@/components/meo-mark";
@@ -48,7 +49,6 @@ import {
 } from "@/lib/actions/inbox";
 import { getLinkPreview, type LinkPreviewData } from "@/lib/actions/link-preview";
 import { mediaPreview, type MessageContentTypeDto } from "@/lib/message-preview";
-import { timeAgo } from "@/lib/time";
 
 // A familiar quick-reaction set, so the seller's reaction options look native rather than
 // invented.
@@ -114,7 +114,9 @@ function quotePreviewLabel(role: "BOT" | "USER" | "AGENT", visitorId: string): s
   return "Bot";
 }
 
-type RenderItem = { kind: "divider"; key: string; label: string } | { kind: "message"; message: DetailMessage };
+type RenderItem =
+  | { kind: "divider"; key: string; label: string }
+  | { kind: "message"; message: DetailMessage; firstInRun: boolean };
 
 // Groups a flat message list into day-divider + message render items — a fresh list every call
 // rather than memoized, matching this file's existing "just recompute it" style for derived view
@@ -122,13 +124,18 @@ type RenderItem = { kind: "divider"; key: string; label: string } | { kind: "mes
 function buildRenderItems(messages: DetailMessage[]): RenderItem[] {
   const items: RenderItem[] = [];
   let lastDay: string | null = null;
+  let lastSideMine: boolean | null = null;
   for (const message of messages) {
     const day = new Date(message.createdAt).toDateString();
     if (day !== lastDay) {
       items.push({ kind: "divider", key: `divider-${message.id}`, label: dayDividerLabel(message.createdAt) });
       lastDay = day;
+      lastSideMine = null;
     }
-    items.push({ kind: "message", message });
+    const mine = message.role !== "USER";
+    // Only the first bubble of a run from one side gets a tail, like WhatsApp.
+    items.push({ kind: "message", message, firstInRun: lastSideMine !== mine });
+    lastSideMine = mine;
   }
   return items;
 }
@@ -152,11 +159,28 @@ type Filter = string;
 
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "UNREAD", label: "Unread" },
   { value: "HANDOFF", label: "Needs a human" },
   { value: "OPEN", label: "Active" },
   { value: "RESOLVED", label: "Resolved" },
-  { value: "ARCHIVED", label: "Archived" },
 ];
+
+/** "14:05" for today, "Yesterday", a weekday within the last week, else a short date — the
+ * WhatsApp chat-list timestamp convention. */
+function listTimestamp(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86_400_000;
+  if (date.getTime() >= startOfToday) return clockTime(iso);
+  if (date.getTime() >= startOfToday - dayMs) return "Yesterday";
+  if (date.getTime() >= startOfToday - 6 * dayMs) return date.toLocaleDateString(undefined, { weekday: "long" });
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "numeric", year: "2-digit" });
+}
+
+function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
 
 // Warm, on-brand avatar backgrounds — picked per customer from their id so the same person
 // always gets the same one, and a list of them reads as distinct people at a glance.
@@ -270,7 +294,7 @@ function ConversationTile({
 
   return (
     <div
-      className="inbox-tile-in group relative overflow-hidden rounded-[22px]"
+      className="inbox-tile-in group relative overflow-hidden"
       style={{ animationDelay: `${Math.min(index, 12) * 55}ms` }}
     >
       <div
@@ -307,64 +331,46 @@ function ConversationTile({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onClick={onClick}
-        className={`relative flex w-full touch-pan-y select-none items-center gap-3.5 rounded-[22px] bg-card px-3 py-3.5 text-left hover:bg-card-2 [@media(hover:hover)]:group-hover:pr-[128px] ${
+        className={`relative flex w-full touch-pan-y select-none items-center gap-[14px] bg-[#0b0b0b] py-[11px] pl-[14px] pr-[18px] text-left hover:bg-white/[.03] [@media(hover:hover)]:group-hover:pr-[128px] ${
           dragX === null ? "transition-[transform,background-color] duration-300 ease-[cubic-bezier(.22,1,.36,1)]" : ""
         }`}
         style={{ transform: `translateX(${offset}px)` }}
       >
-        <span className="relative flex-shrink-0">
-          <CustomerAvatar seed={conversation.visitorId} size={54} />
-          {(unread || handoff) && (
-            <span
-              className={`absolute -left-1 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[6px] border-2 border-card px-1 text-[9px] font-extrabold text-white ${
-                handoff ? "bg-orange" : "bg-orange-2"
-              }`}
-              aria-label={handoff ? "Needs a human" : "Unread"}
-            >
-              {handoff ? "!" : ""}
-            </span>
-          )}
-        </span>
+        <CustomerAvatar seed={conversation.visitorId} size={54} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <span className={`min-w-0 flex-1 truncate text-[16px] ${unread ? "font-bold text-text" : "font-semibold text-text/90"}`}>
-              {conversation.botName}
-              <span className="ml-1.5 text-[12px] font-medium text-muted">{conversation.visitorId.slice(0, 8)}</span>
+            <span className="min-w-0 flex-1 truncate text-[17px] font-bold text-text">
+              Customer {conversation.visitorId.slice(0, 8)}
+              <span className="ml-1.5 text-[12.5px] font-medium text-muted">· {conversation.botName}</span>
             </span>
-            <span className={`flex-shrink-0 text-[12.5px] font-medium ${unread ? "text-orange-2" : "text-muted"}`}>
-              {timeAgo(conversation.lastMessageAt)}
+            <span className={`flex-shrink-0 text-[12.5px] ${unread || handoff ? "font-semibold text-orange-2" : "text-muted"}`}>
+              {listTimestamp(conversation.lastMessageAt)}
             </span>
           </span>
-          <span
-            className={`mt-1 line-clamp-2 text-[13.5px] leading-[1.4] ${unread ? "font-medium text-text/85" : "text-muted"}`}
-          >
-            {conversation.lastMessageRole === "USER" && <span className="text-text/60">Customer: </span>}
-            {conversation.lastMessagePreview}
-          </span>
-          {conversation.status !== "OPEN" && (
-            <span className="mt-1.5 inline-flex">
-              <StatusBadge status={conversation.status} />
+          <span className="mt-[3px] flex items-center gap-2">
+            <span className={`flex min-w-0 flex-1 items-center gap-1 truncate text-[15px] ${unread ? "text-text/85" : "text-muted"}`}>
+              {conversation.lastMessageRole && conversation.lastMessageRole !== "USER" && (
+                <ActionsCheckIcon size={14} className="flex-shrink-0 text-orange-2" />
+              )}
+              <span className="truncate">{conversation.lastMessagePreview}</span>
             </span>
-          )}
+            {handoff ? (
+              <span
+                className="flex h-[22px] min-w-[22px] flex-shrink-0 items-center justify-center rounded-full bg-orange px-1.5 text-[12px] font-bold text-[#140700]"
+                title="Needs a human"
+                aria-label="Needs a human"
+              >
+                !
+              </span>
+            ) : unread ? (
+              <span className="h-[12px] w-[12px] flex-shrink-0 rounded-full bg-orange" aria-label="Unread" />
+            ) : conversation.status === "RESOLVED" ? (
+              <ActionsCheckIcon size={14} className="flex-shrink-0 text-muted" />
+            ) : null}
+          </span>
         </span>
       </button>
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: ConversationSummary["status"] }) {
-  const config = {
-    OPEN: { label: "Active", className: "border-ok/30 bg-ok/10 text-ok" },
-    HANDOFF: { label: "Needs a human", className: "border-orange-2/40 bg-orange/10 text-orange-2" },
-    RESOLVED: { label: "Resolved", className: "border-line-2 bg-card-2 text-muted" },
-  }[status];
-
-  return (
-    <span
-      className={`flex-shrink-0 rounded-full border px-[9px] py-0.5 text-[10.5px] font-semibold ${config.className}`}
-    >
-      {config.label}
-    </span>
   );
 }
 
@@ -450,6 +456,7 @@ export function InboxView({
       if (filter === "ARCHIVED") return c.archived;
       if (filter.startsWith("folder:")) return !c.archived && c.folderId === filter.slice("folder:".length);
       if (c.archived) return false;
+      if (filter === "UNREAD") return isUnread(c);
       return filter === "all" || c.status === filter;
     })
     .filter((c) => {
@@ -943,145 +950,41 @@ export function InboxView({
     );
   }
 
-  const attention = conversations.filter((c) => !c.archived && (c.status === "HANDOFF" || isUnread(c))).slice(0, 10);
-  const activeCount = conversations.filter((c) => !c.archived).length;
+  const unreadCount = conversations.filter((c) => !c.archived && isUnread(c)).length;
+  const handoffCount = conversations.filter((c) => !c.archived && c.status === "HANDOFF").length;
+  const archivedCount = conversations.filter((c) => c.archived).length;
+
+  function chipCount(value: Filter): number | null {
+    if (value === "UNREAD") return unreadCount || null;
+    if (value === "HANDOFF") return handoffCount || null;
+    return null;
+  }
+
+  function chipClass(selected: boolean): string {
+    return `flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-[7px] text-[14px] font-medium transition ${
+      selected
+        ? "border-orange-2/30 bg-orange/20 text-orange-2"
+        : "border-line-2 text-text/75 hover:bg-white/[.04] hover:text-text"
+    }`;
+  }
 
   return (
     <>
-      {/* Hero panel — the colored header the list sheet slides up over. */}
-      <section className="inbox-hero relative -mx-[22px] -mt-[26px] overflow-hidden px-[22px] pb-12 pt-7 min-[760px]:mx-0 min-[760px]:mt-0 min-[760px]:rounded-[32px] min-[760px]:px-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-[32px] font-bold leading-[1.15] tracking-tight text-white min-[760px]:text-[38px]">
-              Chat with
-              <br />
-              your customers
-            </h1>
-            <p className="mt-2 text-[12.5px] font-medium text-white/75">
-              {activeCount} {activeCount === 1 ? "conversation" : "conversations"}
-              {attention.length > 0 ? ` · ${attention.length} waiting on you` : ""}
-            </p>
-          </div>
-        </div>
-
-        <div className="-mx-[22px] mt-6 flex gap-3.5 overflow-x-auto px-[22px] pb-1 [scrollbar-width:none] min-[760px]:-mx-8 min-[760px]:px-8">
-          <button
-            type="button"
-            data-fx-skip
-            onClick={() => searchInputRef.current?.focus()}
-            aria-label="Search conversations"
-            className="flex h-[58px] w-[58px] flex-shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
-          >
-            <ActionsSearchIcon size={22} />
-          </button>
-          {attention.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              data-fx-skip
-              onClick={() => openConversation(c.id)}
-              title={`${c.botName} · ${c.visitorId}`}
-              className={`flex-shrink-0 rounded-full p-[2.5px] ${c.status === "HANDOFF" ? "ring-2 ring-white" : ""}`}
-            >
-              <CustomerAvatar seed={c.visitorId} size={53} tone="onOrange" />
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-6 flex items-center gap-5 overflow-x-auto [scrollbar-width:none]">
-          {FILTERS.map((f) => {
-            const selected = filter === f.value;
-            return (
-              <button
-                key={f.value}
-                type="button"
-                data-fx-skip
-                onClick={() => setFilter(f.value)}
-                className={`flex flex-shrink-0 items-center whitespace-nowrap text-[15.5px] transition-all duration-200 ${
-                  selected ? "font-bold text-white" : "font-medium text-white/60 hover:text-white/85"
-                }`}
-              >
-                <span
-                  className={`h-[5px] rounded-full bg-[#140700] transition-all duration-200 ${selected ? "mr-2 w-[5px]" : "mr-0 w-0"}`}
-                />
-                {f.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            data-fx-skip
-            onClick={() => setNewFolderTarget(null)}
-            className="ml-auto flex-shrink-0 rounded-full bg-white/15 px-4 py-2 text-[11.5px] font-bold uppercase tracking-[.06em] text-white transition hover:bg-white/25"
-          >
-            New folder
-          </button>
-        </div>
-      </section>
-
-      {/* The sheet — rounded top lip overlapping the hero, like the reference's card. */}
-      <section className="relative -mx-[22px] -mt-7 min-h-[60vh] rounded-t-[40px] bg-card px-[14px] pb-6 pt-6 min-[760px]:mx-0 min-[760px]:rounded-[40px] min-[760px]:px-4">
-        <div className="relative mx-1.5 mb-3">
-          <ActionsSearchIcon size={13} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            ref={searchInputRef}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by visitor, bot, or message…"
-            aria-label="Search conversations"
-            className="w-full rounded-full border border-line-2 bg-card-2 py-2.5 pl-9 pr-3.5 text-[13px] text-text placeholder:text-muted focus:border-orange-2/50 focus:outline-none"
-          />
-        </div>
-
-        {folders.length > 0 && (
-          <div className="mx-1.5 mb-3 flex flex-wrap items-center gap-1.5">
-            {folders.map((folder) => (
-              <div
-                key={folder.id}
-                className={`flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] font-semibold transition ${
-                  filter === `folder:${folder.id}`
-                    ? "border-orange-2/50 bg-orange/10 text-orange-2"
-                    : "border-line-2 bg-card-2 text-muted"
-                }`}
-              >
-                <button
-                  type="button"
-                  data-fx-skip
-                  onClick={() => setFilter(`folder:${folder.id}`)}
-                  className="flex items-center gap-1.5 hover:text-text"
-                >
-                  <ActionsFolderIcon size={11} />
-                  {folder.name}
-                </button>
-                <button
-                  type="button"
-                  data-fx-skip
-                  onClick={() => handleDeleteFolder(folder.id)}
-                  aria-label={`Delete folder ${folder.name}`}
-                  className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-muted/70 transition hover:bg-white/10 hover:text-bad"
-                >
-                  <ActionsCloseIcon size={9} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mx-1.5 mb-2 flex items-center justify-between gap-2">
-          <span className="text-[11.5px] text-muted">
-            {filtered.length} conversation{filtered.length === 1 ? "" : "s"}
-          </span>
-          <div className="flex items-center gap-1.5">
+      {/* WhatsApp-style chat list: title bar, pill search, filter chips, Archived row, rows. */}
+      <section className="-mx-[22px] -mt-[26px] min-h-[calc(100vh-64px)] bg-[#0b0b0b] pb-8 min-[760px]:mx-0 min-[760px]:mt-0 min-[760px]:rounded-[24px] min-[760px]:border min-[760px]:border-line">
+        <div className="flex items-center justify-between px-[18px] pb-2 pt-4">
+          <h1 className="text-[28px] font-bold tracking-tight text-text">Inbox</h1>
+          <div className="flex items-center gap-1">
             <button
               type="button"
               data-fx-skip
               onClick={handleExportAll}
               disabled={exportingAll}
               aria-label="Export all chats"
-              className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-orange-2/40 hover:text-text disabled:opacity-50"
+              title="Export all chats"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-text transition hover:bg-white/[.06] disabled:opacity-50"
             >
-              {exportingAll ? <AnimatedSpinnerIcon size={11} /> : <ActionsDownloadIcon size={11} />}
-              <span className="max-[420px]:hidden">Export</span>
+              {exportingAll ? <AnimatedSpinnerIcon size={19} /> : <ActionsDownloadIcon size={19} />}
             </button>
             {filtered.length > 0 && (
               <button
@@ -1089,19 +992,81 @@ export function InboxView({
                 data-fx-skip
                 onClick={() => setShowDeleteAllConfirm(true)}
                 aria-label="Delete all shown"
-                className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-bad/40 hover:text-bad"
+                title="Delete all shown"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-text transition hover:bg-white/[.06] hover:text-bad"
               >
-                <ActionsTrashIcon size={11} />
-                <span className="max-[420px]:hidden">Delete shown</span>
+                <ActionsTrashIcon size={19} />
               </button>
             )}
           </div>
         </div>
 
+        <div className="relative mx-[14px] mb-3">
+          <ActionsSearchIcon size={18} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            ref={searchInputRef}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search customers or messages"
+            aria-label="Search conversations"
+            className="w-full rounded-full bg-[#1d1d1d] py-3.5 pl-[52px] pr-4 text-[16px] text-text placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-orange-2/40"
+          />
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto px-[14px] pb-2 [scrollbar-width:none]">
+          {FILTERS.map((f) => {
+            const count = chipCount(f.value);
+            return (
+              <button key={f.value} type="button" data-fx-skip onClick={() => setFilter(f.value)} className={chipClass(filter === f.value)}>
+                {f.label}
+                {count !== null && <span className="text-[12.5px] opacity-80">{count}</span>}
+              </button>
+            );
+          })}
+          {folders.map((folder) => (
+            <span key={folder.id} className={chipClass(filter === `folder:${folder.id}`)}>
+              <button type="button" data-fx-skip onClick={() => setFilter(`folder:${folder.id}`)} className="flex items-center gap-1.5">
+                <ActionsFolderIcon size={13} />
+                {folder.name}
+              </button>
+              <button
+                type="button"
+                data-fx-skip
+                onClick={() => handleDeleteFolder(folder.id)}
+                aria-label={`Delete folder ${folder.name}`}
+                className="-mr-1.5 flex h-5 w-5 items-center justify-center rounded-full opacity-60 transition hover:bg-white/10 hover:text-bad hover:opacity-100"
+              >
+                <ActionsCloseIcon size={10} />
+              </button>
+            </span>
+          ))}
+          <button type="button" data-fx-skip onClick={() => setNewFolderTarget(null)} className={chipClass(false)}>
+            <ActionsPlusIcon size={13} />
+            Folder
+          </button>
+        </div>
+
+        <button
+          type="button"
+          data-fx-skip
+          onClick={() => setFilter(filter === "ARCHIVED" ? "all" : "ARCHIVED")}
+          className={`mt-1 flex w-full items-center gap-[22px] px-[26px] py-3.5 text-left transition hover:bg-white/[.03] ${
+            filter === "ARCHIVED" ? "text-orange-2" : "text-text/85"
+          }`}
+        >
+          <ActionsArchiveIcon size={20} className="text-muted" />
+          <span className="flex-1 text-[16px] font-semibold">{filter === "ARCHIVED" ? "Back to all chats" : "Archived"}</span>
+          {filter !== "ARCHIVED" && archivedCount > 0 && <span className="text-[13px] font-semibold text-orange-2">{archivedCount}</span>}
+        </button>
+
         {filtered.length === 0 ? (
           <div className="flex min-h-[30vh] flex-col items-center justify-center gap-2 p-8 text-center">
-            <p className="text-[13px] text-muted">
-              {search.trim() ? "No conversations match your search." : "No conversations match this filter."}
+            <p className="text-[14px] text-muted">
+              {search.trim()
+                ? "No conversations match your search."
+                : filter === "UNREAD"
+                  ? "You're all caught up."
+                  : "No conversations here."}
             </p>
           </div>
         ) : (
@@ -1137,38 +1102,38 @@ export function InboxView({
         role="dialog"
         aria-modal="true"
         aria-label="Conversation"
-        className={`fixed inset-y-0 right-0 z-[80] flex w-full max-w-[420px] flex-col border-l border-line bg-[#111] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-out ${
+        className={`wa-wallpaper fixed inset-y-0 right-0 z-[80] flex w-full max-w-[560px] flex-col border-l border-line pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-out ${
           activeId ? "translate-x-0 shadow-[-24px_0_60px_-24px_rgba(0,0,0,.8)]" : "translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-          <div className="min-w-0">
-            <h3 className="truncate text-[13.5px] font-semibold">{detail?.botName ?? "Conversation"}</h3>
-            {detail && <p className="truncate text-[11px] text-muted">{detail.visitorId}</p>}
-          </div>
+        {/* WhatsApp-style chat header: back, avatar, name + status, actions. */}
+        <div className="flex flex-shrink-0 items-center gap-1 bg-[#141414] py-2 pl-1 pr-1.5 pt-[calc(8px+env(safe-area-inset-top))]">
           <button
             type="button"
             data-fx-skip
             onClick={close}
-            aria-label="Close"
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text"
+            aria-label="Back to Inbox"
+            className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-text transition hover:bg-white/[.06]"
           >
-            <ActionsCloseIcon size={16} />
+            <ArrowLeft size={22} />
           </button>
-        </div>
-
-        {detail && (
-          <div className="flex flex-wrap items-center justify-between gap-y-1.5 border-b border-line px-4 py-2.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <StatusBadge status={detail.status} />
-              {detail.blocked && (
-                <span className="flex-shrink-0 rounded-full border border-bad/30 bg-bad/10 px-[11px] py-1 text-[11px] font-semibold text-bad">
-                  Blocked
+          {detail ? <CustomerAvatar seed={detail.visitorId} size={40} /> : <span className="h-10 w-10 flex-shrink-0 rounded-full bg-card-2" />}
+          <div className="ml-2 min-w-0 flex-1">
+            <h3 className="truncate text-[17px] font-semibold leading-tight text-text">
+              {detail ? `Customer ${detail.visitorId.slice(0, 8)}` : "Conversation"}
+            </h3>
+            {detail && (
+              <p className="truncate text-[12.5px] leading-tight text-muted">
+                {detail.botName} ·{" "}
+                <span className={detail.status === "HANDOFF" ? "font-semibold text-orange-2" : ""}>
+                  {detail.status === "HANDOFF" ? "needs you" : detail.status === "RESOLVED" ? "resolved" : "with the bot"}
                 </span>
-              )}
-              <span className="hidden text-[11px] text-muted min-[420px]:inline">Started {timeAgo(detail.createdAt)}</span>
-            </div>
-            <div className="flex flex-shrink-0 items-center gap-1.5">
+                {detail.blocked && <span className="text-bad"> · blocked</span>}
+              </p>
+            )}
+          </div>
+          {detail && (
+            <>
               <button
                 type="button"
                 data-fx-skip
@@ -1178,11 +1143,11 @@ export function InboxView({
                 }}
                 aria-label={searchOpen ? "Close search" : "Search in conversation"}
                 aria-pressed={searchOpen}
-                className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
-                  searchOpen ? "bg-orange/10 text-orange-2" : "text-muted hover:bg-white/[.06] hover:text-text"
+                className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full transition ${
+                  searchOpen ? "text-orange-2" : "text-text hover:bg-white/[.06]"
                 }`}
               >
-                <ActionsSearchIcon size={12} />
+                <ActionsSearchIcon size={19} />
               </button>
               <button
                 type="button"
@@ -1190,24 +1155,12 @@ export function InboxView({
                 onClick={() => setStarredOnly((v) => !v)}
                 aria-label={starredOnly ? "Show all messages" : "Show starred messages"}
                 aria-pressed={starredOnly}
-                className={`flex h-6 w-6 items-center justify-center rounded-full transition ${
-                  starredOnly ? "bg-orange/10 text-orange-2" : "text-muted hover:bg-white/[.06] hover:text-text"
+                className={`hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-full transition min-[380px]:flex ${
+                  starredOnly ? "text-orange-2" : "text-text hover:bg-white/[.06]"
                 }`}
               >
-                <ActionsStarIcon size={12} filled={starredOnly} />
+                <ActionsStarIcon size={19} filled={starredOnly} />
               </button>
-              {detail.status !== "RESOLVED" && (
-                <button
-                  type="button"
-                  data-fx-skip
-                  onClick={handleResolve}
-                  disabled={resolving}
-                  className="flex items-center gap-1 rounded-full border border-line-2 bg-card-2 px-2.5 py-1 text-[11px] font-semibold text-muted transition hover:border-orange-2/40 hover:text-text disabled:opacity-50"
-                >
-                  {resolving ? <AnimatedSpinnerIcon size={11} /> : <ActionsCheckIcon size={11} />}
-                  Mark resolved
-                </button>
-              )}
               <ConversationMenu
                 folders={folders}
                 currentFolderId={detail.folderId}
@@ -1225,12 +1178,36 @@ export function InboxView({
                 onMoveToFolder={handleMoveToFolder}
                 onNewFolder={() => setNewFolderTarget(activeId)}
               />
-            </div>
+            </>
+          )}
+        </div>
+
+        {detail && detail.status !== "RESOLVED" && (
+          <div
+            className={`flex flex-shrink-0 items-center gap-3 px-4 py-2 text-[12.5px] ${
+              detail.status === "HANDOFF" ? "bg-[#2a1407] text-orange-2" : "bg-[#141414]/90 text-muted"
+            }`}
+          >
+            <span className="min-w-0 flex-1">
+              {detail.status === "HANDOFF"
+                ? "This customer is waiting for you — the bot has stepped back."
+                : "The bot is handling this chat. Reply any time to step in."}
+            </span>
+            <button
+              type="button"
+              data-fx-skip
+              onClick={handleResolve}
+              disabled={resolving}
+              className="flex flex-shrink-0 items-center gap-1 rounded-full bg-white/[.08] px-3 py-1.5 text-[12px] font-semibold text-text transition hover:bg-white/[.14] disabled:opacity-50"
+            >
+              {resolving ? <AnimatedSpinnerIcon size={12} /> : <ActionsCheckIcon size={12} />}
+              Mark resolved
+            </button>
           </div>
         )}
 
         {detail && searchOpen && (
-          <div className="flex items-center gap-2 border-b border-line bg-card-2/50 px-4 py-2">
+          <div className="flex flex-shrink-0 items-center gap-2 bg-[#141414] px-4 py-2">
             <ActionsSearchIcon size={12} className="flex-shrink-0 text-muted" />
             <input
               autoFocus
@@ -1272,7 +1249,7 @@ export function InboxView({
           </div>
         )}
 
-        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 py-5">
+        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-[14px] py-3">
           {loadingDetail && (
             <div className="flex h-full items-center justify-center">
               <AnimatedSpinnerIcon size={20} className="text-muted" />
@@ -1285,11 +1262,11 @@ export function InboxView({
             <p className="py-8 text-center text-[13px] text-muted">No starred messages yet.</p>
           )}
           {!loadingDetail && detail && (
-            <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col">
               {buildRenderItems(starredOnly ? detail.messages.filter((m) => m.starred) : detail.messages).map((item) =>
                 item.kind === "divider" ? (
-                  <div key={item.key} className="my-1 flex items-center justify-center">
-                    <span className="rounded-full bg-card-2 px-3 py-1 text-[10.5px] font-semibold text-muted">
+                  <div key={item.key} className="my-3 flex items-center justify-center">
+                    <span className="rounded-lg bg-[#1d1d1d] px-3 py-1.5 text-[12.5px] font-medium text-text/75 shadow-[0_1px_1px_rgba(0,0,0,.4)]">
                       {item.label}
                     </span>
                   </div>
@@ -1298,6 +1275,7 @@ export function InboxView({
                     key={item.message.id}
                     message={item.message}
                     isMine={item.message.role !== "USER"}
+                    firstInRun={item.firstInRun}
                     visitorId={detail.visitorId}
                     starring={starringId === item.message.id}
                     deleting={deletingMessageId === item.message.id}
@@ -1331,50 +1309,53 @@ export function InboxView({
         </div>
 
         {detail && (
-          <div className="flex-shrink-0 border-t border-line px-4 py-3">
-            {replyError && <p className="mb-2 text-[11.5px] text-bad">{replyError}</p>}
-            {replyingTo && (
-              <div className="mb-2 flex items-start gap-2 rounded-xl border-l-2 border-orange-2 bg-card-2 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold text-orange-2">
-                    {quotePreviewLabel(replyingTo.role, detail.visitorId)}
-                  </p>
-                  <p className="truncate text-[12px] text-muted">{quotePreviewText(replyingTo)}</p>
-                </div>
-                <button
-                  type="button"
-                  data-fx-skip
-                  onClick={() => setReplyingTo(null)}
-                  aria-label="Cancel reply"
-                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/[.08] hover:text-text"
-                >
-                  <ActionsCloseIcon size={11} />
-                </button>
+          <div className="flex-shrink-0 px-2 pb-2 pt-1.5">
+            {replyError && <p className="mb-1.5 rounded-lg bg-[#1d1d1d] px-3 py-1.5 text-[12px] text-bad">{replyError}</p>}
+            <div className="flex items-end gap-1.5">
+              <div className="min-w-0 flex-1 overflow-hidden rounded-[26px] bg-[#1d1d1d]">
+                {replyingTo && (
+                  <div className="m-1.5 mb-0 flex items-start gap-2 rounded-[14px] border-l-4 border-orange-2 bg-black/30 px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12px] font-semibold text-orange-2">
+                        {quotePreviewLabel(replyingTo.role, detail.visitorId)}
+                      </p>
+                      <p className="truncate text-[12.5px] text-muted">{quotePreviewText(replyingTo)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      data-fx-skip
+                      onClick={() => setReplyingTo(null)}
+                      aria-label="Cancel reply"
+                      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/[.08] hover:text-text"
+                    >
+                      <ActionsCloseIcon size={12} />
+                    </button>
+                  </div>
+                )}
+                <textarea
+                  rows={1}
+                  value={replyText}
+                  onChange={(event) => setReplyText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      handleSendReply();
+                    }
+                  }}
+                  placeholder="Message"
+                  aria-label="Reply as yourself"
+                  className="block max-h-32 min-h-[50px] w-full resize-none bg-transparent px-5 py-[13px] text-[16px] text-text placeholder:text-muted focus:outline-none"
+                />
               </div>
-            )}
-            <div className="flex items-end gap-2">
-              <textarea
-                rows={1}
-                value={replyText}
-                onChange={(event) => setReplyText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    handleSendReply();
-                  }
-                }}
-                placeholder="Reply as yourself…"
-                className="max-h-28 min-h-[38px] flex-1 resize-none rounded-2xl border border-line-2 bg-card-2 px-3.5 py-2.5 text-[13px] text-text placeholder:text-muted focus:border-orange-2/50 focus:outline-none"
-              />
               <button
                 type="button"
                 data-fx-skip
                 onClick={handleSendReply}
                 disabled={sendingReply || !replyText.trim()}
                 aria-label="Send reply"
-                className="flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-full bg-grad-orange text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3)] transition disabled:opacity-50"
+                className="flex h-[50px] w-[50px] flex-shrink-0 items-center justify-center rounded-full bg-orange text-[#140700] shadow-[0_4px_14px_-4px_rgba(255,92,22,.6)] transition disabled:opacity-60"
               >
-                {sendingReply ? <AnimatedSpinnerIcon size={15} /> : <CommsSendIcon size={15} />}
+                {sendingReply ? <AnimatedSpinnerIcon size={20} /> : <CommsSendIcon size={20} />}
               </button>
             </div>
           </div>
@@ -1447,12 +1428,19 @@ export function InboxView({
 
 // One message bubble, plus its swipe-to-reply gesture (touch) and hover action row (Reply, React,
 // Star, Copy, Forward, Delete — desktop's equivalent of a right-click/long-press context menu).
+/** Invisible run of space at the end of a bubble's text, so the absolutely-positioned time in the
+ * bottom-right corner never overlaps the last line (the WhatsApp "float the time" trick). */
+function MetaSpacer({ wide = false }: { wide?: boolean }) {
+  return <span aria-hidden="true" className={`inline-block h-3 align-bottom ${wide ? "w-[118px]" : "w-[92px]"}`} />;
+}
+
 // `isMine` covers both AGENT and BOT — from the seller's point of view in their own Inbox, the
 // bot speaks for the business the same way a typed agent reply does, so both sit on "our" side,
 // opposite the customer (USER).
 function MessageRow({
   message,
   isMine,
+  firstInRun,
   visitorId,
   starring,
   deleting,
@@ -1473,6 +1461,8 @@ function MessageRow({
 }: {
   message: DetailMessage;
   isMine: boolean;
+  /** First bubble of a run from this side — gets the tail and a little extra space above. */
+  firstInRun: boolean;
   visitorId: string;
   starring: boolean;
   deleting: boolean;
@@ -1509,14 +1499,9 @@ function MessageRow({
     <div
       ref={registerRef}
       data-message-id={message.id}
-      className={`group flex items-end gap-2 ${isMine ? "flex-row-reverse" : ""}`}
+      className={`group flex items-end ${isMine ? "flex-row-reverse" : ""} ${firstInRun ? "mt-2.5" : "mt-[3px]"}`}
     >
-      {!isMine && (
-        <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-card-2 text-muted">
-          <CommsUserIcon size={12} />
-        </span>
-      )}
-      <div className="relative max-w-[76%]">
+      <div className={`relative max-w-[82%] ${isMine ? "mr-2" : "ml-2"}`}>
         {swipeDx > 0 && (
           <span
             className="absolute left-[-32px] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-card-2 text-orange-2"
@@ -1537,24 +1522,33 @@ function MessageRow({
             if (event.pointerType === "touch") onSwipeEnd();
           }}
           onPointerCancel={() => onSwipeEnd()}
-          className={`relative overflow-hidden rounded-2xl text-[13px] leading-relaxed ${
-            isMine ? "rounded-br-md bg-grad-orange text-white" : "rounded-bl-md bg-card-2 text-text"
-          } ${highlighted ? "ring-2 ring-orange-2 ring-offset-2 ring-offset-[#111]" : ""}`}
+          className="relative"
           style={{
             transform: swipeDx ? `translateX(${swipeDx}px)` : undefined,
             transition: swipeDx ? "none" : "transform 150ms ease-out",
           }}
         >
+          {firstInRun && <span aria-hidden="true" className={`wa-tail ${isMine ? "wa-tail-out bg-[#6b2d0c]" : "wa-tail-in bg-[#1f1f1f]"}`} />}
+        <div
+          className={`relative overflow-hidden rounded-[10px] text-[15px] leading-[1.38] shadow-[0_1px_1px_rgba(0,0,0,.45)] ${
+            isMine ? "bg-[#6b2d0c] text-white" : "bg-[#1f1f1f] text-text"
+          } ${firstInRun ? (isMine ? "rounded-tr-none" : "rounded-tl-none") : ""} ${
+            highlighted ? "ring-2 ring-orange-2 ring-offset-2 ring-offset-[#0b0b0b]" : ""
+          }`}
+        >
           {message.forwarded && (
-            <p className={`px-3 pt-2 text-[10.5px] italic ${isMine ? "text-white/70" : "text-muted"}`}>Forwarded</p>
+            <p className="flex items-center gap-1 px-2.5 pt-1.5 text-[12.5px] italic text-white/55">
+              <ActionsUndoIcon size={12} className="-scale-x-100" />
+              Forwarded
+            </p>
           )}
           {message.replyTo && (
             <button
               type="button"
               data-fx-skip
               onClick={onJumpToQuote}
-              className={`block w-full border-l-2 border-orange-2/70 px-3 py-1.5 text-left text-[11.5px] transition hover:brightness-110 ${
-                isMine ? "bg-black/10" : "bg-white/5"
+              className={`m-1 mb-0 block w-[calc(100%-8px)] rounded-[7px] border-l-4 border-orange-2 px-2.5 py-1.5 text-left text-[12.5px] transition hover:brightness-110 ${
+                isMine ? "bg-black/20" : "bg-white/[.05]"
               }`}
             >
               <span className="block font-semibold text-orange-2">
@@ -1567,27 +1561,33 @@ function MessageRow({
           {message.contentType === "IMAGE" ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
-              <img src={message.content} alt={message.caption ?? "Photo"} className="block max-h-72 w-full object-cover" />
-              {message.caption && (
-                <p className="whitespace-pre-wrap break-words px-3.5 py-2.5">{message.caption}</p>
-              )}
+              <img src={message.content} alt={message.caption ?? "Photo"} className="block max-h-80 w-full object-cover" />
+              {message.caption ? (
+                <p className="whitespace-pre-wrap break-words px-2.5 pb-1.5 pt-1.5">
+                  {message.caption}
+                  <MetaSpacer wide={message.role === "BOT"} />
+                </p>
+              ) : null}
             </>
           ) : message.contentType === "VIDEO" ? (
             <>
-              <video src={message.content} controls className="block max-h-72 w-full" />
-              {message.caption && (
-                <p className="whitespace-pre-wrap break-words px-3.5 py-2.5">{message.caption}</p>
-              )}
+              <video src={message.content} controls className="block max-h-80 w-full" />
+              {message.caption ? (
+                <p className="whitespace-pre-wrap break-words px-2.5 pb-1.5 pt-1.5">
+                  {message.caption}
+                  <MetaSpacer wide={message.role === "BOT"} />
+                </p>
+              ) : null}
             </>
           ) : message.contentType === "AUDIO" ? (
-            <div className="px-3.5 py-2.5">
+            <div className="px-2.5 pb-5 pt-2">
               <audio src={message.content} controls className="w-full" />
             </div>
           ) : message.contentType === "DOCUMENT" ? (
             <a
               href={message.content}
               download={message.fileName ?? "document"}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 transition hover:brightness-110"
+              className="m-1 flex items-center gap-2.5 rounded-[8px] bg-black/20 px-3 py-3 pb-5 transition hover:brightness-110"
             >
               <span
                 className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${isMine ? "bg-black/15" : "bg-white/10"}`}
@@ -1600,14 +1600,30 @@ function MessageRow({
               </span>
             </a>
           ) : (
-            <div className="whitespace-pre-wrap break-words px-3.5 py-2.5">
+            <div className="whitespace-pre-wrap break-words px-2.5 pb-1.5 pt-1.5">
               {formatMessage(
                 message.content,
                 "underline decoration-1 underline-offset-2 opacity-90 hover:opacity-100",
               )}
+              <MetaSpacer wide={message.role === "BOT"} />
               {linkPreviewUrl && <MessageLinkPreview url={linkPreviewUrl} />}
             </div>
           )}
+
+          {/* Time (and who sent it, on our side) tucked into the bubble's corner, WhatsApp-style. */}
+          <span
+            className={`pointer-events-none absolute bottom-1 right-2 flex items-center gap-1 text-[11px] leading-none ${
+              message.contentType === "IMAGE" && !message.caption
+                ? "rounded-full bg-black/45 px-1.5 py-1 text-white/90"
+                : isMine
+                  ? "text-white/60"
+                  : "text-muted"
+            }`}
+          >
+            {message.role === "BOT" && <span className="font-semibold">Bot ·</span>}
+            {clockTime(message.createdAt)}
+            {isMine && <ActionsCheckIcon size={13} className="text-orange-2" />}
+          </span>
 
           {message.starred && (
             <span className="absolute -top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#161616]">
@@ -1623,6 +1639,7 @@ function MessageRow({
               <span>{message.agentReaction}</span>
             </span>
           )}
+        </div>
         </div>
 
         <div
