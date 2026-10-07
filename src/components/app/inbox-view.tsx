@@ -158,6 +158,200 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "ARCHIVED", label: "Archived" },
 ];
 
+// Warm, on-brand avatar backgrounds — picked per customer from their id so the same person
+// always gets the same one, and a list of them reads as distinct people at a glance.
+const AVATAR_GRADIENTS = [
+  ["#FF8A3C", "#FF5C16"],
+  ["#FFB067", "#FF7A1F"],
+  ["#FF6A3D", "#D93A0B"],
+  ["#FFC48A", "#FF9440"],
+  ["#F2733A", "#B8420F"],
+];
+
+function hashSeed(seed: string): number {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return hash;
+}
+
+function CustomerAvatar({ seed, size, tone = "onCard" }: { seed: string; size: number; tone?: "onCard" | "onOrange" }) {
+  const [from, to] = AVATAR_GRADIENTS[hashSeed(seed) % AVATAR_GRADIENTS.length];
+  return (
+    <span
+      className="flex flex-shrink-0 items-center justify-center rounded-full"
+      style={{
+        width: size,
+        height: size,
+        background: tone === "onOrange" ? "#140700" : `linear-gradient(145deg, ${from}, ${to})`,
+        color: tone === "onOrange" ? from : "#1a0b00",
+      }}
+    >
+      <CommsUserIcon size={Math.round(size * 0.46)} />
+    </span>
+  );
+}
+
+const SWIPE_REVEAL_PX = 116;
+
+/**
+ * One Inbox list row, in the reference's style: big avatar with a square unread badge, bold name
+ * + time, two-line preview. Swipe left (touch or mouse drag) to reveal round Archive/Delete
+ * actions; on devices with a mouse they also fade in on hover. Rows fade up in a short stagger
+ * when the list first appears.
+ */
+function ConversationTile({
+  conversation,
+  index,
+  unread,
+  open,
+  onOpenChange,
+  onSelect,
+  onArchive,
+  onDelete,
+}: {
+  conversation: ConversationSummary;
+  index: number;
+  unread: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
+}) {
+  const [dragX, setDragX] = useState<number | null>(null);
+  const startRef = useRef<{ x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
+  const movedRef = useRef(false);
+
+  const offset = dragX ?? (open ? -SWIPE_REVEAL_PX : 0);
+  const progress = Math.min(1, Math.abs(offset) / SWIPE_REVEAL_PX);
+  const handoff = conversation.status === "HANDOFF";
+
+  function onPointerDown(event: React.PointerEvent) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    startRef.current = { x: event.clientX, y: event.clientY, base: open ? -SWIPE_REVEAL_PX : 0, horizontal: null };
+    movedRef.current = false;
+  }
+
+  function onPointerMove(event: React.PointerEvent) {
+    const start = startRef.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (start.horizontal === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      start.horizontal = Math.abs(dx) > Math.abs(dy);
+      if (start.horizontal) (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
+    if (!start.horizontal) return;
+    movedRef.current = true;
+    setDragX(Math.max(-SWIPE_REVEAL_PX - 24, Math.min(0, start.base + dx)));
+  }
+
+  function onPointerUp() {
+    const start = startRef.current;
+    startRef.current = null;
+    if (dragX === null || !start?.horizontal) {
+      setDragX(null);
+      return;
+    }
+    const shouldOpen = dragX < -SWIPE_REVEAL_PX / 2;
+    setDragX(null);
+    if (shouldOpen !== open) onOpenChange(shouldOpen);
+  }
+
+  function onClick() {
+    if (movedRef.current) return;
+    if (open) {
+      onOpenChange(false);
+      return;
+    }
+    onSelect();
+  }
+
+  return (
+    <div
+      className="inbox-tile-in group relative overflow-hidden rounded-[22px]"
+      style={{ animationDelay: `${Math.min(index, 12) * 55}ms` }}
+    >
+      <div
+        className="absolute inset-y-0 right-3 flex items-center gap-2.5 transition-opacity [@media(hover:hover)]:group-hover:!scale-100 [@media(hover:hover)]:group-hover:!opacity-100"
+        style={{ opacity: progress, transform: `scale(${0.6 + 0.4 * progress})` }}
+      >
+        <button
+          type="button"
+          data-fx-skip
+          onClick={onArchive}
+          aria-label={conversation.archived ? "Unarchive conversation" : "Archive conversation"}
+          title={conversation.archived ? "Unarchive" : "Archive"}
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-card-2 text-text ring-1 ring-line-2 transition hover:bg-[#252525]"
+        >
+          {conversation.archived ? <ActionsUndoIcon size={17} /> : <ActionsArchiveIcon size={17} />}
+        </button>
+        <button
+          type="button"
+          data-fx-skip
+          onClick={onDelete}
+          aria-label="Delete conversation"
+          title="Delete"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-grad-orange text-white shadow-[0_8px_20px_-8px_rgba(255,92,22,.7)]"
+        >
+          <ActionsTrashIcon size={17} />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        data-fx-skip
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClick={onClick}
+        className={`relative flex w-full touch-pan-y select-none items-center gap-3.5 rounded-[22px] bg-card px-3 py-3.5 text-left hover:bg-card-2 [@media(hover:hover)]:group-hover:pr-[128px] ${
+          dragX === null ? "transition-[transform,background-color] duration-300 ease-[cubic-bezier(.22,1,.36,1)]" : ""
+        }`}
+        style={{ transform: `translateX(${offset}px)` }}
+      >
+        <span className="relative flex-shrink-0">
+          <CustomerAvatar seed={conversation.visitorId} size={54} />
+          {(unread || handoff) && (
+            <span
+              className={`absolute -left-1 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[6px] border-2 border-card px-1 text-[9px] font-extrabold text-white ${
+                handoff ? "bg-orange" : "bg-orange-2"
+              }`}
+              aria-label={handoff ? "Needs a human" : "Unread"}
+            >
+              {handoff ? "!" : ""}
+            </span>
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className={`min-w-0 flex-1 truncate text-[16px] ${unread ? "font-bold text-text" : "font-semibold text-text/90"}`}>
+              {conversation.botName}
+              <span className="ml-1.5 text-[12px] font-medium text-muted">{conversation.visitorId.slice(0, 8)}</span>
+            </span>
+            <span className={`flex-shrink-0 text-[12.5px] font-medium ${unread ? "text-orange-2" : "text-muted"}`}>
+              {timeAgo(conversation.lastMessageAt)}
+            </span>
+          </span>
+          <span
+            className={`mt-1 line-clamp-2 text-[13.5px] leading-[1.4] ${unread ? "font-medium text-text/85" : "text-muted"}`}
+          >
+            {conversation.lastMessageRole === "USER" && <span className="text-text/60">Customer: </span>}
+            {conversation.lastMessagePreview}
+          </span>
+          {conversation.status !== "OPEN" && (
+            <span className="mt-1.5 inline-flex">
+              <StatusBadge status={conversation.status} />
+            </span>
+          )}
+        </span>
+      </button>
+    </div>
+  );
+}
+
 function StatusBadge({ status }: { status: ConversationSummary["status"] }) {
   const config = {
     OPEN: { label: "Active", className: "border-ok/30 bg-ok/10 text-ok" },
@@ -167,7 +361,7 @@ function StatusBadge({ status }: { status: ConversationSummary["status"] }) {
 
   return (
     <span
-      className={`flex-shrink-0 rounded-full border px-[11px] py-1 text-[11px] font-semibold ${config.className}`}
+      className={`flex-shrink-0 rounded-full border px-[9px] py-0.5 text-[10.5px] font-semibold ${config.className}`}
     >
       {config.label}
     </span>
@@ -234,6 +428,13 @@ export function InboxView({
   const [forwardError, setForwardError] = useState<string | null>(null);
   const [exportingAll, setExportingAll] = useState(false);
   const [exportingConversationId, setExportingConversationId] = useState<string | null>(null);
+
+  // Which list row is swiped open to reveal its Archive/Delete actions (one at a time, like the
+  // reference design) and which row's Delete is awaiting confirmation.
+  const [swipeOpenId, setSwipeOpenId] = useState<string | null>(null);
+  const [rowDeleteTarget, setRowDeleteTarget] = useState<{ id: string; visitorId: string } | null>(null);
+  const [rowDeleting, setRowDeleting] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
@@ -633,6 +834,27 @@ export function InboxView({
     downloadTextFile(`chatmeo-${visitorId}-${new Date().toISOString().slice(0, 10)}.txt`, result.text);
   }
 
+  async function handleRowArchive(conversation: ConversationSummary) {
+    setSwipeOpenId(null);
+    const next = !conversation.archived;
+    const result = await setConversationArchived(conversation.id, next);
+    if (result.error) return;
+    patchConversation(conversation.id, { archived: next });
+    if (activeId === conversation.id) setDetail((prev) => (prev ? { ...prev, archived: next } : prev));
+  }
+
+  async function handleRowDelete() {
+    if (!rowDeleteTarget) return;
+    const { id } = rowDeleteTarget;
+    setRowDeleting(true);
+    const result = await deleteConversation(id);
+    setRowDeleting(false);
+    setRowDeleteTarget(null);
+    if (result.error) return;
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (activeId === id) close();
+  }
+
   async function handleDelete() {
     if (!activeId) return;
     setDeleting(true);
@@ -721,166 +943,188 @@ export function InboxView({
     );
   }
 
+  const attention = conversations.filter((c) => !c.archived && (c.status === "HANDOFF" || isUnread(c))).slice(0, 10);
+  const activeCount = conversations.filter((c) => !c.archived).length;
+
   return (
     <>
-      <div className="relative mb-3">
-        <ActionsSearchIcon size={13} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by visitor, bot, or message…"
-          aria-label="Search conversations"
-          className="w-full rounded-full border border-line-2 bg-card-2 py-2 pl-9 pr-3.5 text-[12.5px] text-text placeholder:text-muted focus:border-orange-2/50 focus:outline-none"
-        />
-      </div>
-
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            data-fx-skip
-            onClick={() => setFilter(f.value)}
-            className={`rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-              filter === f.value
-                ? "border-orange-2/50 bg-orange/10 text-orange-2"
-                : "border-line-2 bg-card-2 text-muted hover:text-text"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
-        {folders.map((folder) => (
-          <div
-            key={folder.id}
-            className={`flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] font-semibold transition ${
-              filter === `folder:${folder.id}`
-                ? "border-orange-2/50 bg-orange/10 text-orange-2"
-                : "border-line-2 bg-card-2 text-muted"
-            }`}
-          >
-            <button
-              type="button"
-              data-fx-skip
-              onClick={() => setFilter(`folder:${folder.id}`)}
-              className="flex items-center gap-1.5 hover:text-text"
-            >
-              <ActionsFolderIcon size={11} />
-              {folder.name}
-            </button>
-            <button
-              type="button"
-              data-fx-skip
-              onClick={() => handleDeleteFolder(folder.id)}
-              aria-label={`Delete folder ${folder.name}`}
-              className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-muted/70 transition hover:bg-white/10 hover:text-bad"
-            >
-              <ActionsCloseIcon size={9} />
-            </button>
+      {/* Hero panel — the colored header the list sheet slides up over. */}
+      <section className="inbox-hero relative -mx-[22px] -mt-[26px] overflow-hidden px-[22px] pb-12 pt-7 min-[760px]:mx-0 min-[760px]:mt-0 min-[760px]:rounded-[32px] min-[760px]:px-8">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[32px] font-bold leading-[1.15] tracking-tight text-white min-[760px]:text-[38px]">
+              Chat with
+              <br />
+              your customers
+            </h1>
+            <p className="mt-2 text-[12.5px] font-medium text-white/75">
+              {activeCount} {activeCount === 1 ? "conversation" : "conversations"}
+              {attention.length > 0 ? ` · ${attention.length} waiting on you` : ""}
+            </p>
           </div>
-        ))}
-        <button
-          type="button"
-          data-fx-skip
-          onClick={() => setNewFolderTarget(null)}
-          className="flex items-center gap-1 rounded-full border border-dashed border-line-2 px-3 py-1 text-[12px] font-semibold text-muted transition hover:border-orange-2/40 hover:text-text"
-        >
-          <ActionsPlusIcon size={10} />
-          New folder
-        </button>
-      </div>
+        </div>
 
-      <div className="mb-3.5 flex items-center justify-between gap-2">
-        <span className="text-[11.5px] text-muted">
-          {filtered.length} conversation{filtered.length === 1 ? "" : "s"}
-        </span>
-        <div className="flex items-center gap-1.5">
+        <div className="-mx-[22px] mt-6 flex gap-3.5 overflow-x-auto px-[22px] pb-1 [scrollbar-width:none] min-[760px]:-mx-8 min-[760px]:px-8">
           <button
             type="button"
             data-fx-skip
-            onClick={handleExportAll}
-            disabled={exportingAll}
-            className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-orange-2/40 hover:text-text disabled:opacity-50"
+            onClick={() => searchInputRef.current?.focus()}
+            aria-label="Search conversations"
+            className="flex h-[58px] w-[58px] flex-shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
           >
-            {exportingAll ? <AnimatedSpinnerIcon size={11} /> : <ActionsDownloadIcon size={11} />}
-            Export all chats
+            <ActionsSearchIcon size={22} />
           </button>
-          {filtered.length > 0 && (
+          {attention.map((c) => (
             <button
+              key={c.id}
               type="button"
               data-fx-skip
-              onClick={() => setShowDeleteAllConfirm(true)}
-              className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-bad/40 hover:text-bad"
+              onClick={() => openConversation(c.id)}
+              title={`${c.botName} · ${c.visitorId}`}
+              className={`flex-shrink-0 rounded-full p-[2.5px] ${c.status === "HANDOFF" ? "ring-2 ring-white" : ""}`}
             >
-              <ActionsTrashIcon size={11} />
-              Delete all shown
+              <CustomerAvatar seed={c.visitorId} size={53} tone="onOrange" />
             </button>
-          )}
+          ))}
         </div>
-      </div>
 
-      {filtered.length === 0 ? (
-        <div className="flex min-h-[30vh] flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-card p-8 text-center">
-          <p className="text-[13px] text-muted">
-            {search.trim() ? "No conversations match your search." : "No conversations match this filter."}
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {filtered.map((conversation) => {
-            const unread = isUnread(conversation);
+        <div className="mt-6 flex items-center gap-5 overflow-x-auto [scrollbar-width:none]">
+          {FILTERS.map((f) => {
+            const selected = filter === f.value;
             return (
-            <button
-              key={conversation.id}
-              type="button"
-              data-fx-skip
-              onClick={() => openConversation(conversation.id)}
-              className={`flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition hover:border-orange-2/40 hover:bg-card-2 ${
-                unread ? "border-orange-2/30 bg-card-2" : "border-line bg-card"
-              }`}
-            >
-              <span
-                className="relative flex h-[38px] w-[38px] flex-shrink-0 items-center justify-center rounded-full"
-                style={{ background: "rgba(255,92,22,.15)" }}
+              <button
+                key={f.value}
+                type="button"
+                data-fx-skip
+                onClick={() => setFilter(f.value)}
+                className={`flex flex-shrink-0 items-center whitespace-nowrap text-[15.5px] transition-all duration-200 ${
+                  selected ? "font-bold text-white" : "font-medium text-white/60 hover:text-white/85"
+                }`}
               >
-                <ChannelsWidgetIcon size={17} className="text-orange-2" />
-                {unread && (
-                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-orange-2" />
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={`min-w-0 shrink truncate text-[13.5px] ${unread ? "font-bold text-text" : "font-semibold"}`}
-                  >
-                    {conversation.botName}
-                  </span>
-                  <span className="flex-shrink-0 text-[11px] text-muted">·</span>
-                  <span className="min-w-0 shrink truncate text-[11px] text-muted">
-                    {conversation.visitorId}
-                  </span>
-                </div>
-                <p className={`mt-0.5 truncate text-[12.5px] ${unread ? "font-medium text-text/90" : "text-muted"}`}>
-                  {conversation.lastMessageRole === "USER" && (
-                    <span className="text-text/70">Visitor: </span>
-                  )}
-                  {conversation.lastMessagePreview}
-                </p>
-              </div>
-              <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge status={conversation.status} />
-                </div>
-                <span className="text-[11px] text-muted">{timeAgo(conversation.lastMessageAt)}</span>
-              </div>
-            </button>
+                <span
+                  className={`h-[5px] rounded-full bg-[#140700] transition-all duration-200 ${selected ? "mr-2 w-[5px]" : "mr-0 w-0"}`}
+                />
+                {f.label}
+              </button>
             );
           })}
+          <button
+            type="button"
+            data-fx-skip
+            onClick={() => setNewFolderTarget(null)}
+            className="ml-auto flex-shrink-0 rounded-full bg-white/15 px-4 py-2 text-[11.5px] font-bold uppercase tracking-[.06em] text-white transition hover:bg-white/25"
+          >
+            New folder
+          </button>
         </div>
-      )}
+      </section>
+
+      {/* The sheet — rounded top lip overlapping the hero, like the reference's card. */}
+      <section className="relative -mx-[22px] -mt-7 min-h-[60vh] rounded-t-[40px] bg-card px-[14px] pb-6 pt-6 min-[760px]:mx-0 min-[760px]:rounded-[40px] min-[760px]:px-4">
+        <div className="relative mx-1.5 mb-3">
+          <ActionsSearchIcon size={13} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            ref={searchInputRef}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by visitor, bot, or message…"
+            aria-label="Search conversations"
+            className="w-full rounded-full border border-line-2 bg-card-2 py-2.5 pl-9 pr-3.5 text-[13px] text-text placeholder:text-muted focus:border-orange-2/50 focus:outline-none"
+          />
+        </div>
+
+        {folders.length > 0 && (
+          <div className="mx-1.5 mb-3 flex flex-wrap items-center gap-1.5">
+            {folders.map((folder) => (
+              <div
+                key={folder.id}
+                className={`flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] font-semibold transition ${
+                  filter === `folder:${folder.id}`
+                    ? "border-orange-2/50 bg-orange/10 text-orange-2"
+                    : "border-line-2 bg-card-2 text-muted"
+                }`}
+              >
+                <button
+                  type="button"
+                  data-fx-skip
+                  onClick={() => setFilter(`folder:${folder.id}`)}
+                  className="flex items-center gap-1.5 hover:text-text"
+                >
+                  <ActionsFolderIcon size={11} />
+                  {folder.name}
+                </button>
+                <button
+                  type="button"
+                  data-fx-skip
+                  onClick={() => handleDeleteFolder(folder.id)}
+                  aria-label={`Delete folder ${folder.name}`}
+                  className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-muted/70 transition hover:bg-white/10 hover:text-bad"
+                >
+                  <ActionsCloseIcon size={9} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="mx-1.5 mb-2 flex items-center justify-between gap-2">
+          <span className="text-[11.5px] text-muted">
+            {filtered.length} conversation{filtered.length === 1 ? "" : "s"}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-fx-skip
+              onClick={handleExportAll}
+              disabled={exportingAll}
+              aria-label="Export all chats"
+              className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-orange-2/40 hover:text-text disabled:opacity-50"
+            >
+              {exportingAll ? <AnimatedSpinnerIcon size={11} /> : <ActionsDownloadIcon size={11} />}
+              <span className="max-[420px]:hidden">Export</span>
+            </button>
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                data-fx-skip
+                onClick={() => setShowDeleteAllConfirm(true)}
+                aria-label="Delete all shown"
+                className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-1.5 text-[11.5px] font-semibold text-muted transition hover:border-bad/40 hover:text-bad"
+              >
+                <ActionsTrashIcon size={11} />
+                <span className="max-[420px]:hidden">Delete shown</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="flex min-h-[30vh] flex-col items-center justify-center gap-2 p-8 text-center">
+            <p className="text-[13px] text-muted">
+              {search.trim() ? "No conversations match your search." : "No conversations match this filter."}
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col">
+            {filtered.map((conversation, index) => (
+              <ConversationTile
+                key={conversation.id}
+                conversation={conversation}
+                index={index}
+                unread={isUnread(conversation)}
+                open={swipeOpenId === conversation.id}
+                onOpenChange={(open) => setSwipeOpenId(open ? conversation.id : null)}
+                onSelect={() => openConversation(conversation.id)}
+                onArchive={() => void handleRowArchive(conversation)}
+                onDelete={() => {
+                  setSwipeOpenId(null);
+                  setRowDeleteTarget({ id: conversation.id, visitorId: conversation.visitorId });
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       <div
         onClick={close}
@@ -893,8 +1137,8 @@ export function InboxView({
         role="dialog"
         aria-modal="true"
         aria-label="Conversation"
-        className={`fixed inset-y-0 right-0 z-[80] flex w-full max-w-[420px] flex-col border-l border-line bg-[#111] pb-[env(safe-area-inset-bottom)] shadow-[-24px_0_60px_-24px_rgba(0,0,0,.8)] transition-transform duration-300 ease-out ${
-          activeId ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-y-0 right-0 z-[80] flex w-full max-w-[420px] flex-col border-l border-line bg-[#111] pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-out ${
+          activeId ? "translate-x-0 shadow-[-24px_0_60px_-24px_rgba(0,0,0,.8)]" : "translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
@@ -1136,6 +1380,15 @@ export function InboxView({
           </div>
         )}
       </aside>
+
+      {rowDeleteTarget && (
+        <DeleteConversationConfirmModal
+          visitorId={rowDeleteTarget.visitorId}
+          pending={rowDeleting}
+          onCancel={() => setRowDeleteTarget(null)}
+          onConfirm={handleRowDelete}
+        />
+      )}
 
       {showDeleteConfirm && detail && (
         <DeleteConversationConfirmModal

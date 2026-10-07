@@ -574,3 +574,27 @@ body {
     opacity: 1;
   }
 }
+
+/* Inbox (reference: "Chat with friends" messages screen) — the colored header panel the list
+   sheet overlaps, in Chatmeo orange with a soft highlight so it isn't a flat slab. */
+.inbox-hero {
+  background:
+    radial-gradient(120% 90% at 85% 0%, rgba(255, 176, 103, 0.55), transparent 60%),
+    linear-gradient(160deg, #ff7a2f 0%, #ff5c16 55%, #e84a0c 100%);
+}
+
+/* List rows fade up in a short stagger when the list appears (delay set inline per row). */
+@keyframes inbox-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.inbox-tile-in {
+  animation: inbox-tile-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

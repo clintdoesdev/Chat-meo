@@ -37,19 +37,6 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   }
 
   const [summaries, folders] = await Promise.all([listConversations(), listFolders()]);
-  const activeCount = summaries.filter((s) => !s.archived).length;
 
-  return (
-    <div>
-      <div className="mb-[22px]">
-        <h1 className="text-[22px] font-bold tracking-tight">Inbox</h1>
-        <p className="mt-0.5 text-[12.5px] text-muted">
-          {activeCount} {activeCount === 1 ? "conversation" : "conversations"} across{" "}
-          {botCount} {botCount === 1 ? "bot" : "bots"}
-        </p>
-      </div>
-
-      <InboxView conversations={summaries} folders={folders} initialConversationId={initialConversationId ?? null} />
-    </div>
-  );
+  return <InboxView conversations={summaries} folders={folders} initialConversationId={initialConversationId ?? null} />;
 }
