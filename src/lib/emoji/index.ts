@@ -1,11 +1,25 @@
-// Emoji handling shared by every chat surface: finding emoji in text so each can be rendered with
-// the device's colour emoji font (see src/components/emoji.tsx) — on iPhone that's Apple's own
-// emoji set, exactly as in iMessage/WhatsApp.
+// Emoji handling shared by every chat surface: finding emoji in text and mapping each to its
+// self-hosted 3D image (public/emoji/, Microsoft Fluent Emoji 3D — MIT, via @lobehub/fluent-emoji-3d).
+// Rendered as images rather than the system font so they look the same, solid and 3D, on every
+// device instead of whatever flat set Windows/Linux/older Android happen to ship.
 
 /** One emoji "grapheme": a flag pair, a keycap, or a pictograph with optional variation
  * selector, skin tone, and ZWJ-joined parts (families, professions, …). */
 export const EMOJI_PATTERN =
   /(\p{Regional_Indicator}\p{Regional_Indicator}|[#*0-9]️?⃣|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})*(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})*)*)/gu;
+
+/** public/emoji/<codepoints>.webp — lowercase hex joined by "-", with the invisible U+FE0F
+ * variation selector dropped (the files are named the same way, so lookups never depend on
+ * whether a sender's keyboard included it). */
+export function emojiSrc(emoji: string): string {
+  const parts: string[] = [];
+  for (const char of emoji) {
+    const code = char.codePointAt(0)!;
+    if (code === 0xfe0f) continue;
+    parts.push(code.toString(16));
+  }
+  return `/emoji/${parts.join("-")}.webp`;
+}
 
 export type EmojiPart = { kind: "text"; text: string } | { kind: "emoji"; emoji: string };
 
