@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Inbox replies can carry a photo/video/document/voice note (src/lib/chat/attachments.ts caps
+    // files at 3MB, ~4MB once base64-encoded) — the 1MB Server Action default would reject them.
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   async headers() {
     return [
       {

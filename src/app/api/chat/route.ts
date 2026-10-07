@@ -3,13 +3,17 @@ import { z } from "zod";
 import { classifierLlm, createStreamingProviderLlm, providerLlm } from "@/engine/llm";
 import { corsHeaders } from "@/lib/chat/cors";
 import { isChatRequestAllowed, isOwnHost, resolveEmbedHostname } from "@/lib/chat/origin-check";
-import { resolveBotAccess, runChatTurn } from "@/lib/chat/run-turn";
+import { AttachmentSchema } from "@/lib/chat/attachment-schema";
+import { resolveBotAccess, runChatTurn, storeVisitorAttachment } from "@/lib/chat/run-turn";
 import { chatRateLimiter } from "@/lib/rate-limit";
 
 const BodySchema = z.object({
   botPublicKey: z.string().min(1),
   visitorId: z.string().min(1),
   message: z.string().max(4000).optional(),
+  /** A photo/video/document/voice note — stored for the seller, never sent to the bot (see
+   * storeVisitorAttachment). `message` is its caption then. */
+  attachment: AttachmentSchema.optional(),
 });
 
 const RATE_LIMIT_REPLY = "You're sending messages a little fast — please wait a moment and try again.";
@@ -54,6 +58,19 @@ export async function POST(request: NextRequest) {
       { error: "Too many requests.", replies: [{ content: RATE_LIMIT_REPLY }], status: "RUNNING" },
       { status: 429, headers: cors },
     );
+  }
+
+  if (parsed.data.attachment) {
+    const result = await storeVisitorAttachment({
+      botPublicKey: parsed.data.botPublicKey,
+      visitorId: parsed.data.visitorId,
+      attachment: parsed.data.attachment,
+      caption: parsed.data.message,
+    });
+    if (result.kind === "not_found") {
+      return NextResponse.json({ error: "Bot not found." }, { status: 404, headers: cors });
+    }
+    return NextResponse.json({ replies: [], status: result.status }, { headers: cors });
   }
 
   const streaming = request.nextUrl.searchParams.get("stream") === "1";

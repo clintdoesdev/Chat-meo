@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { withEmoji } from "@/components/emoji";
 
 const URL_PATTERN = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
 const MARKDOWN_LINK_PATTERN = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/;
@@ -100,20 +101,20 @@ function formatEmphasis(text: string, keyPrefix: string): ReactNode[] {
   let key = 0;
 
   while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    if (match.index > lastIndex) nodes.push(...withEmoji(text.slice(lastIndex, match.index), `${keyPrefix}-p${key}`));
     const raw = match[0];
     const nodeKey = `${keyPrefix}-e${key++}`;
 
     if (raw.startsWith("***") || raw.startsWith("___")) {
       nodes.push(
         <strong key={nodeKey}>
-          <em>{raw.slice(3, -3)}</em>
+          <em>{withEmoji(raw.slice(3, -3), nodeKey)}</em>
         </strong>,
       );
     } else if (raw.startsWith("~~")) {
-      nodes.push(<s key={nodeKey}>{raw.slice(2, -2)}</s>);
+      nodes.push(<s key={nodeKey}>{withEmoji(raw.slice(2, -2), nodeKey)}</s>);
     } else if (raw.startsWith("**") || raw.startsWith("__")) {
-      nodes.push(<strong key={nodeKey}>{raw.slice(2, -2)}</strong>);
+      nodes.push(<strong key={nodeKey}>{withEmoji(raw.slice(2, -2), nodeKey)}</strong>);
     } else if (raw.startsWith("`")) {
       nodes.push(
         <code key={nodeKey} style={CODE_STYLE}>
@@ -127,12 +128,12 @@ function formatEmphasis(text: string, keyPrefix: string): ReactNode[] {
         </span>,
       );
     } else {
-      nodes.push(<em key={nodeKey}>{raw.slice(1, -1)}</em>);
+      nodes.push(<em key={nodeKey}>{withEmoji(raw.slice(1, -1), nodeKey)}</em>);
     }
     lastIndex = match.index + raw.length;
   }
 
-  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  if (lastIndex < text.length) nodes.push(...withEmoji(text.slice(lastIndex), `${keyPrefix}-p${key}`));
   return nodes;
 }
 

@@ -11,6 +11,7 @@ import {
   listConversationsForUser,
   setConversationArchivedForUser,
 } from "@/lib/chat/inbox-queries";
+import { attachmentLabel, type OutgoingAttachment } from "@/lib/chat/attachments";
 import { sendAgentReplyForUser } from "@/lib/chat/send-agent-reply";
 import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
@@ -52,11 +53,12 @@ export async function sendAgentReply(
   conversationId: string,
   content: string,
   replyToId?: string,
+  attachment?: OutgoingAttachment,
 ): Promise<{ error: string | null }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Not signed in." };
 
-  return sendAgentReplyForUser(session.user.id, conversationId, content, replyToId);
+  return sendAgentReplyForUser(session.user.id, conversationId, content, replyToId, attachment);
 }
 
 /** Stars or unstars a single message — purely an Inbox organization concept (like
@@ -150,7 +152,10 @@ export async function forwardMessage(messageId: string, targetConversationId: st
     },
   });
 
-  notifyVisitorOfAgentMessage(target.id, source.contentType === "TEXT" ? source.content : (source.caption ?? "Sent you a photo"));
+  notifyVisitorOfAgentMessage(
+    target.id,
+    source.contentType === "TEXT" ? source.content : (source.caption ?? attachmentLabel(source.contentType, null)),
+  );
   return { error: null };
 }
 

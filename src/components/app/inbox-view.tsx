@@ -17,7 +17,6 @@ import {
   ActionsUndoIcon,
   AnimatedSpinnerIcon,
   ChannelsWidgetIcon,
-  CommsSendIcon,
   CommsUserIcon,
   StatusWarningIcon,
 } from "@/components/icons";
@@ -48,6 +47,11 @@ import {
   type FolderSummary,
 } from "@/lib/actions/inbox";
 import { getLinkPreview, type LinkPreviewData } from "@/lib/actions/link-preview";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { VoiceNote } from "@/components/chat/voice-note";
+import { Emoji, EmojiText } from "@/components/emoji";
+import type { OutgoingAttachment } from "@/lib/chat/attachments";
+import { isEmojiOnly } from "@/lib/emoji";
 import { mediaPreview, type MessageContentTypeDto } from "@/lib/message-preview";
 
 // A familiar quick-reaction set, so the seller's reaction options look native rather than
@@ -352,18 +356,26 @@ function ConversationTile({
               {conversation.lastMessageRole && conversation.lastMessageRole !== "USER" && (
                 <ActionsCheckIcon size={14} className="flex-shrink-0 text-orange-2" />
               )}
-              <span className="truncate">{conversation.lastMessagePreview}</span>
+              <span className="truncate">
+                <EmojiText text={conversation.lastMessagePreview} />
+              </span>
             </span>
-            {handoff ? (
+            {unread || handoff ? (
               <span
                 className="flex h-[22px] min-w-[22px] flex-shrink-0 items-center justify-center rounded-full bg-orange px-1.5 text-[12px] font-bold text-[#140700]"
-                title="Needs a human"
-                aria-label="Needs a human"
+                title={handoff ? "Needs a human" : "Unread messages"}
+                aria-label={
+                  unread && conversation.unreadCount > 0
+                    ? `${conversation.unreadCount} unread message${conversation.unreadCount === 1 ? "" : "s"}`
+                    : "Needs a human"
+                }
               >
-                !
+                {unread && conversation.unreadCount > 0
+                  ? conversation.unreadCount > 999
+                    ? "999+"
+                    : conversation.unreadCount
+                  : "!"}
               </span>
-            ) : unread ? (
-              <span className="h-[12px] w-[12px] flex-shrink-0 rounded-full bg-orange" aria-label="Unread" />
             ) : conversation.status === "RESOLVED" ? (
               <ActionsCheckIcon size={14} className="flex-shrink-0 text-muted" />
             ) : null}
@@ -569,6 +581,7 @@ export function InboxView({
     setDetail(result);
     const summary = conversations.find((c) => c.id === id);
     if (summary) setLastSeenAt((prev) => ({ ...prev, [id]: summary.lastMessageAt }));
+    patchConversation(id, { unreadCount: 0 });
   }
 
   function close() {
@@ -671,9 +684,13 @@ export function InboxView({
     jumpToMessage(matches[next].id);
   }
 
-  async function handleSendReply() {
+  function handleSendReply() {
+    return sendReply();
+  }
+
+  async function sendReply(attachment?: OutgoingAttachment) {
     const trimmed = replyText.trim();
-    if (!trimmed || !activeId) return;
+    if ((!trimmed && !attachment) || !activeId) return;
 
     const quoting = replyingTo;
 
@@ -689,10 +706,10 @@ export function InboxView({
               {
                 id: optimisticId,
                 role: "AGENT",
-                content: trimmed,
-                contentType: "TEXT",
-                caption: null,
-                fileName: null,
+                content: attachment ? attachment.dataUri : trimmed,
+                contentType: attachment ? attachment.kind : "TEXT",
+                caption: attachment ? trimmed || null : null,
+                fileName: attachment?.fileName ?? null,
                 createdAt: new Date().toISOString(),
                 starred: false,
                 replyToId: quoting?.id ?? null,
@@ -706,9 +723,7 @@ export function InboxView({
                       fileName: quoting.fileName,
                     }
                   : null,
-                customerReaction: null,
                 agentReaction: null,
-                deliveryStatus: null,
                 forwarded: false,
               },
             ],
@@ -720,7 +735,8 @@ export function InboxView({
     setSendingReply(true);
     sendingReplyRef.current = true;
     setReplyError(null);
-    const result = await sendAgentReply(activeId, trimmed, quoting?.id);
+    patchConversation(activeId, { unreadCount: 0 });
+    const result = await sendAgentReply(activeId, trimmed, quoting?.id, attachment);
     setSendingReply(false);
     sendingReplyRef.current = false;
     if (result.error) {
@@ -1309,17 +1325,24 @@ export function InboxView({
         </div>
 
         {detail && (
-          <div className="flex-shrink-0 px-2 pb-2 pt-1.5">
-            {replyError && <p className="mb-1.5 rounded-lg bg-[#1d1d1d] px-3 py-1.5 text-[12px] text-bad">{replyError}</p>}
-            <div className="flex items-end gap-1.5">
-              <div className="min-w-0 flex-1 overflow-hidden rounded-[26px] bg-[#1d1d1d]">
-                {replyingTo && (
+          <div className="flex-shrink-0 pt-1" style={{ ["--chat-accent" as string]: "#ff5c16", ["--chat-accent-2" as string]: "#ff8a3c" }}>
+            {replyError && <p className="mx-2.5 mb-1.5 rounded-lg bg-[#1d1d1d] px-3 py-1.5 text-[12px] text-bad">{replyError}</p>}
+            <ChatComposer
+              value={replyText}
+              onChange={setReplyText}
+              onSendText={() => void handleSendReply()}
+              onSendAttachment={(attachment) => sendReply(attachment)}
+              busy={sendingReply}
+              above={
+                replyingTo ? (
                   <div className="m-1.5 mb-0 flex items-start gap-2 rounded-[14px] border-l-4 border-orange-2 bg-black/30 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] font-semibold text-orange-2">
                         {quotePreviewLabel(replyingTo.role, detail.visitorId)}
                       </p>
-                      <p className="truncate text-[12.5px] text-muted">{quotePreviewText(replyingTo)}</p>
+                      <p className="truncate text-[12.5px] text-muted">
+                        <EmojiText text={quotePreviewText(replyingTo)} />
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -1331,33 +1354,9 @@ export function InboxView({
                       <ActionsCloseIcon size={12} />
                     </button>
                   </div>
-                )}
-                <textarea
-                  rows={1}
-                  value={replyText}
-                  onChange={(event) => setReplyText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      handleSendReply();
-                    }
-                  }}
-                  placeholder="Message"
-                  aria-label="Reply as yourself"
-                  className="block max-h-32 min-h-[50px] w-full resize-none bg-transparent px-5 py-[13px] text-[16px] text-text placeholder:text-muted focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                data-fx-skip
-                onClick={handleSendReply}
-                disabled={sendingReply || !replyText.trim()}
-                aria-label="Send reply"
-                className="flex h-[50px] w-[50px] flex-shrink-0 items-center justify-center rounded-full bg-orange text-[#140700] shadow-[0_4px_14px_-4px_rgba(255,92,22,.6)] transition disabled:opacity-60"
-              >
-                {sendingReply ? <AnimatedSpinnerIcon size={20} /> : <CommsSendIcon size={20} />}
-              </button>
-            </div>
+                ) : null
+              }
+            />
           </div>
         )}
       </aside>
@@ -1580,8 +1579,8 @@ function MessageRow({
               ) : null}
             </>
           ) : message.contentType === "AUDIO" ? (
-            <div className="px-2.5 pb-5 pt-2">
-              <audio src={message.content} controls className="w-full" />
+            <div className="px-1.5 pt-1">
+              <VoiceNote src={message.content} />
             </div>
           ) : message.contentType === "DOCUMENT" ? (
             <a
@@ -1600,7 +1599,9 @@ function MessageRow({
               </span>
             </a>
           ) : (
-            <div className="whitespace-pre-wrap break-words px-2.5 pb-1.5 pt-1.5">
+            <div
+              className={`whitespace-pre-wrap break-words px-2.5 pb-1.5 pt-1.5 ${isEmojiOnly(message.content) ? "text-[38px] leading-[1.15]" : ""}`}
+            >
               {formatMessage(
                 message.content,
                 "underline decoration-1 underline-offset-2 opacity-90 hover:opacity-100",
@@ -1636,7 +1637,7 @@ function MessageRow({
                 isMine ? "left-1.5" : "right-1.5"
               }`}
             >
-              <span>{message.agentReaction}</span>
+              <Emoji emoji={message.agentReaction} size={16} />
             </span>
           )}
         </div>
@@ -1666,7 +1667,7 @@ function MessageRow({
               aria-pressed={pickerOpen}
               className="flex h-6 w-6 items-center justify-center rounded-full text-[12px] leading-none transition hover:bg-white/[.08] disabled:opacity-50"
             >
-              {reacting ? <AnimatedSpinnerIcon size={10} className="text-muted" /> : "🙂"}
+              {reacting ? <AnimatedSpinnerIcon size={10} className="text-muted" /> : <Emoji emoji="🙂" size={14} />}
             </button>
             {pickerOpen && (
               <div
@@ -1689,7 +1690,7 @@ function MessageRow({
                       message.agentReaction === emoji ? "bg-orange/15" : ""
                     }`}
                   >
-                    {emoji}
+                    <Emoji emoji={emoji} size={20} />
                   </button>
                 ))}
               </div>

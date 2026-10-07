@@ -324,64 +324,55 @@ body {
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
 }
 
-/* ---- Composer ---- */
+/* ---- Composer: src/components/chat/chat-composer (shared with the Inbox) ---- */
 
-.cm-inputbar {
-  flex-shrink: 0;
-  padding: 6px 8px;
-  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+.cm-app {
+  --chat-accent: var(--cm-primary);
+  --chat-accent-2: var(--cm-primary-2);
 }
 
-.cm-inputrow {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
+.cm-jumbo {
+  display: inline-block;
+  font-size: 40px;
+  line-height: 1.15;
 }
 
-.cm-inputpill {
-  flex: 1;
-  min-width: 0;
+.cm-doc {
   display: flex;
   align-items: center;
-  min-height: 50px;
-  padding: 0 20px;
-  border-radius: 26px;
-  background: var(--cm-card);
+  gap: 10px;
+  min-width: 220px;
+  margin: 1px -3px 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  color: inherit;
+  text-decoration: none;
 }
 
-.cm-input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--cm-text);
-  font: inherit;
-  font-size: 16px; /* 16px stops iOS zooming the page when the field is focused */
-}
-
-.cm-input::placeholder {
-  color: var(--cm-muted);
-}
-
-.cm-send {
+.cm-doc-icon {
   flex-shrink: 0;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  border: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--cm-primary);
-  color: #140700;
-  cursor: pointer;
-  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--cm-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--cm-primary) 28%, transparent);
+  color: var(--cm-primary-2);
 }
 
-.cm-send:disabled {
-  opacity: 0.6;
-  cursor: default;
+.cm-doc-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.cm-meta-line {
+  display: block;
 }
 
 /* ---- Notifications / install strip (see NotifyStrip) — a bar under the header ---- */
@@ -535,16 +526,7 @@ body {
   background-size: 180px 180px;
 }
 
-.cm-app[data-cm-theme="telegram"] .cm-inputbar {
-  background: #17212b;
-  border-top-color: rgba(255, 255, 255, 0.04);
-}
-
-.cm-app[data-cm-theme="telegram"] .cm-inputpill {
-  background: #1e2c3a;
-}
-
-.cm-app[data-cm-theme="telegram"] .cm-send {
-  background: #2aabee;
-  color: #fff;
+.cm-app[data-cm-theme="telegram"] {
+  --chat-accent: #2aabee;
+  --chat-accent-2: #4dabf5;
 }

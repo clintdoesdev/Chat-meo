@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       status: true,
       messages: {
         orderBy: { createdAt: "asc" },
-        select: { id: true, role: true, content: true, contentType: true, caption: true, createdAt: true },
+        select: { id: true, role: true, content: true, contentType: true, caption: true, fileName: true, createdAt: true },
       },
     },
   });

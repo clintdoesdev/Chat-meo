@@ -1,11 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CommsSendIcon } from "@/components/icons";
+import { FileText } from "lucide-react";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { VoiceNote } from "@/components/chat/voice-note";
 import { formatMessage } from "@/components/format-message";
+import type { OutgoingAttachment } from "@/lib/chat/attachments";
+import { isEmojiOnly } from "@/lib/emoji";
 import { NotifyBell, NotifyStrip, useCustomerNotifications } from "@/components/widget/customer-notifications";
 
 type Role = "user" | "bot" | "agent";
+
+type ContentType = "TEXT" | "IMAGE" | "DOCUMENT" | "VIDEO" | "AUDIO";
 
 type ChatMessage = {
   id: string;
@@ -14,8 +20,10 @@ type ChatMessage = {
   // A Reply node's attached image (see ReplyNode.data.imageDataUri in src/lib/flow-types.ts) —
   // `content` is then the image's `data:` URI, and `caption` (if any) is shown beneath it.
   // Undefined/omitted means plain text, same as Message.contentType's default.
-  contentType?: "TEXT" | "IMAGE";
+  contentType?: ContentType;
   caption?: string | null;
+  /** Only for DOCUMENT/VIDEO — the original file name. */
+  fileName?: string | null;
   /** When it was sent (ms) — the server's createdAt for loaded history, now for live messages. */
   at: number;
 };
@@ -32,8 +40,9 @@ type HistoryMessage = {
   id: string;
   role: "USER" | "BOT" | "AGENT";
   content: string;
-  contentType?: "TEXT" | "IMAGE";
+  contentType?: ContentType;
   caption?: string | null;
+  fileName?: string | null;
   createdAt?: string;
 };
 
@@ -45,7 +54,7 @@ type HistoryResponse = {
 
 type ChatReply = {
   content: string;
-  contentType?: "TEXT" | "IMAGE";
+  contentType?: ContentType;
   caption?: string;
 };
 
@@ -67,7 +76,7 @@ const ROLE_MAP: Record<HistoryMessage["role"], Role> = {
 function toChatMessage(
   role: Role,
   content: string,
-  contentType?: "TEXT" | "IMAGE",
+  contentType?: ContentType,
   caption?: string | null,
   id: string = newId(),
   at: number = Date.now(),
@@ -76,14 +85,17 @@ function toChatMessage(
 }
 
 function fromHistory(m: HistoryMessage): ChatMessage {
-  return toChatMessage(
+  return {
+    ...toChatMessage(
     ROLE_MAP[m.role],
     m.content,
     m.contentType,
     m.caption,
     m.id,
     m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
-  );
+    ),
+    fileName: m.fileName ?? null,
+  };
 }
 
 function clockTime(at: number): string {
@@ -435,6 +447,43 @@ export function WidgetChat({
     void sendTurn(trimmed);
   }
 
+  /** A photo/video/document/voice note: shown right away, then stored for the business (the bot
+   * only reads text — see storeVisitorAttachment on the server). */
+  async function sendAttachment(attachment: OutgoingAttachment, caption: string) {
+    if (!resolvedVisitorId || !ready) return;
+    const optimistic: ChatMessage = {
+      ...toChatMessage("user", attachment.dataUri, attachment.kind, caption || null),
+      fileName: attachment.fileName ?? null,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setInput("");
+    sendingRef.current = true;
+    setSending(true);
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...embedHostHeader() },
+        body: JSON.stringify({
+          botPublicKey,
+          visitorId: resolvedVisitorId,
+          message: caption || undefined,
+          attachment,
+        }),
+      });
+      const data: ChatResponse | null = await res.json().catch(() => null);
+      if (!res.ok) throw new Error();
+      if (data?.status) setStatus(statusFromTurn(data.status));
+    } catch {
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== optimistic.id),
+        toChatMessage("bot", "Sorry, that file couldn't be sent. Please try again."),
+      ]);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
   function dismissStrip() {
     setStripDismissed(true);
     try {
@@ -511,63 +560,74 @@ export function WidgetChat({
         )}
       </div>
 
-      <div className="cm-inputbar">
-        <div className="cm-inputrow">
-          <div className="cm-inputpill">
-            <input
-              className="cm-input"
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") handleSend();
-              }}
-              disabled={!ready || sending}
-              placeholder="Message"
-              aria-label="Message"
-              enterKeyHint="send"
-            />
-          </div>
-          <button
-            type="button"
-            className="cm-send"
-            onClick={handleSend}
-            disabled={!ready || sending || !input.trim()}
-            aria-label="Send"
-          >
-            <CommsSendIcon size={20} />
-          </button>
-        </div>
-      </div>
+      <ChatComposer
+        value={input}
+        onChange={setInput}
+        onSendText={handleSend}
+        onSendAttachment={sendAttachment}
+        disabled={!ready}
+        busy={sending}
+      />
     </>
   );
 }
 
 function MessageBubble({ message, first, botName }: { message: ChatMessage; first: boolean; botName: string }) {
   const mine = message.role === "user";
-  const image = message.contentType === "IMAGE";
+  const media = message.contentType === "IMAGE" || message.contentType === "VIDEO";
+  const caption = message.caption ? (
+    <div className="cm-caption">
+      {formatMessage(message.caption, "cm-link")}
+      <span className="cm-meta-spacer" aria-hidden="true" />
+    </div>
+  ) : null;
+
+  let body: React.ReactNode;
+  if (message.contentType === "IMAGE") {
+    body = (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
+        <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
+        {caption}
+      </>
+    );
+  } else if (message.contentType === "VIDEO") {
+    body = (
+      <>
+        <video src={message.content} controls playsInline className="cm-image" />
+        {caption}
+      </>
+    );
+  } else if (message.contentType === "AUDIO") {
+    body = <VoiceNote src={message.content} />;
+  } else if (message.contentType === "DOCUMENT") {
+    body = (
+      <>
+        <a className="cm-doc" href={message.content} download={message.fileName ?? "document"}>
+          <span className="cm-doc-icon">
+            <FileText size={22} />
+          </span>
+          <span className="cm-doc-name">{message.fileName ?? "Document"}</span>
+        </a>
+        {caption ?? <span className="cm-meta-spacer cm-meta-line" aria-hidden="true" />}
+      </>
+    );
+  } else {
+    body = (
+      <span className={isEmojiOnly(message.content) ? "cm-jumbo" : undefined}>
+        {formatMessage(message.content, "cm-link")}
+        <span className="cm-meta-spacer" aria-hidden="true" />
+      </span>
+    );
+  }
+
   return (
     <div className={`cm-row${mine ? " cm-user" : ""}${first ? " cm-first" : ""}`}>
       <div className="cm-bubble-wrap">
         {first && <span className={`cm-tail ${mine ? "cm-tail-out" : "cm-tail-in"}`} aria-hidden="true" />}
-        <div className={`cm-bubble ${mine ? "cm-user" : "cm-bot"}${image ? " cm-bubble-image" : ""}`}>
+        <div className={`cm-bubble ${mine ? "cm-user" : "cm-bot"}${media ? " cm-bubble-image" : ""}`}>
           {message.role === "agent" && <span className="cm-sender">{botName} team</span>}
-          {image ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it */}
-              <img src={message.content} alt={message.caption ?? "Photo"} className="cm-image" />
-              {message.caption && (
-                <div className="cm-caption">
-                  {formatMessage(message.caption, "cm-link")}
-                  <span className="cm-meta-spacer" aria-hidden="true" />
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              {formatMessage(message.content, "cm-link")}
-              <span className="cm-meta-spacer" aria-hidden="true" />
-            </>
-          )}
+          {body}
           <span className="cm-meta">{clockTime(message.at)}</span>
         </div>
       </div>

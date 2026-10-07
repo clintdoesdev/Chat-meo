@@ -8,6 +8,8 @@ import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
 import { prisma } from "@/lib/prisma";
 import { runPythonBotTurn } from "@/lib/python-bot/run-turn";
+import type { ValidAttachment } from "@/lib/chat/attachment-schema";
+import { attachmentLabel } from "@/lib/chat/attachments";
 import { inboxUrl, notifySellerOfVisitorMessage, sendPushToUser } from "@/lib/push/send";
 
 const MAX_HISTORY_MESSAGES = 12;
@@ -29,7 +31,7 @@ export type RunTurnResult =
   /** The message was stored but no bot ran — the conversation is with a human now (HANDOFF) or
    * the seller blocked this visitor. The seller's reply arrives later, via the chat page's poll
    * and a push (see sendAgentReplyForUser). */
-  | { kind: "stored_only"; status: "HANDOFF" };
+  | { kind: "stored_only"; status: "HANDOFF" | "RUNNING" };
 
 /** Maps the engine's fine-grained execution status onto the conversation's coarser lifecycle
  * status, used for inbox/dashboard purposes. */
@@ -338,4 +340,44 @@ async function storeForHuman(
     reason: conversation.blocked ? "blocked" : "handoff",
   });
   return { kind: "stored_only", status: "HANDOFF" };
+}
+
+/**
+ * A photo, video, document or voice note from the customer. Stored in their conversation like any
+ * message, but never handed to the bot — flows and Python bots only understand text — so the
+ * seller is pushed instead (unless the visitor is blocked), whatever the conversation's status:
+ * nobody else is going to look at it.
+ */
+export async function storeVisitorAttachment(params: {
+  botPublicKey: string;
+  visitorId: string;
+  attachment: ValidAttachment;
+  caption?: string;
+}): Promise<RunTurnResult> {
+  const apiKey = await prisma.botApiKey.findUnique({
+    where: { publicKey: params.botPublicKey },
+    select: { bot: { select: { id: true, userId: true, name: true } } },
+  });
+  if (!apiKey) return { kind: "not_found" };
+  const { bot } = apiKey;
+
+  const { conversation } = await findOrCreateConversation(bot.id, params.visitorId);
+  const caption = params.caption?.trim() || null;
+  await prisma.message.create({
+    data: {
+      conversationId: conversation.id,
+      role: "USER",
+      content: params.attachment.dataUri,
+      contentType: params.attachment.kind,
+      caption,
+      fileName: params.attachment.fileName ?? null,
+    },
+  });
+
+  if (!conversation.blocked) {
+    const label = attachmentLabel(params.attachment.kind, params.attachment.fileName);
+    notifySellerOfVisitorMessage(bot.userId, bot.name, conversation.id, caption ? `${label}: ${caption}` : label);
+  }
+
+  return { kind: "stored_only", status: conversation.status === "HANDOFF" ? "HANDOFF" : "RUNNING" };
 }

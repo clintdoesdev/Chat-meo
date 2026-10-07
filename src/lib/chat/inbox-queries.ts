@@ -19,9 +19,27 @@ export type ConversationSummary = {
   // conversation since (see Conversation.lastReadAt's doc comment) — independent of `status`, so
   // a HANDOFF conversation the seller has already looked at doesn't stay flagged forever.
   unread: boolean;
+  /** How many customer messages arrived since the seller last opened this conversation — the
+   * number in the Inbox's unread pill. */
+  unreadCount: number;
 };
 
 const MAX_CONVERSATIONS = 200;
+
+/** Per-conversation count of customer (USER) messages newer than the conversation's lastReadAt
+ * (all of them when it's never been opened), in one grouped query rather than one per row. */
+async function unreadCountsFor(conversationIds: string[]): Promise<Map<string, number>> {
+  if (conversationIds.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<{ conversationId: string; count: bigint }[]>`
+    SELECT m."conversationId", COUNT(*) AS count
+    FROM messages m
+    JOIN conversations c ON c.id = m."conversationId"
+    WHERE m."conversationId" = ANY(${conversationIds})
+      AND m.role = 'USER'
+      AND (c."lastReadAt" IS NULL OR m."createdAt" > c."lastReadAt")
+    GROUP BY m."conversationId"`;
+  return new Map(rows.map((row) => [row.conversationId, Number(row.count)]));
+}
 
 /**
  * Every conversation across every bot the given user owns, newest-activity-first — shared by
@@ -60,6 +78,8 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
     },
   });
 
+  const unreadCounts = await unreadCountsFor(conversations.map((conversation) => conversation.id));
+
   return conversations
     .map((conversation): ConversationSummary => {
       const bot = botById.get(conversation.botId);
@@ -80,6 +100,7 @@ export async function listConversationsForUser(userId: string): Promise<Conversa
         unread:
           lastMessage?.role === "USER" &&
           (!conversation.lastReadAt || conversation.lastReadAt < lastMessage.createdAt),
+        unreadCount: unreadCounts.get(conversation.id) ?? 0,
       };
     })
     .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());

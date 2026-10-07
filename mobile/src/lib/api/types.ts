@@ -54,6 +54,7 @@ export type ConversationDto = {
   // True when the last message is from the customer and the seller hasn't opened this
   // conversation since — see Conversation.lastReadAt's schema doc comment on the server.
   unread: boolean;
+  unreadCount?: number;
 };
 
 export type ConversationsResponse = {
