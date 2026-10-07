@@ -15,6 +15,9 @@ export type OverviewStats = {
   conversationsCount: number;
   conversationsTrend: Trend | null;
   conversationsSpark: number[];
+  /** Conversations started per day for the last 90 days, oldest first — the Overview chart's
+   * series (it slices 7/30/90 days client-side). */
+  conversationsDaily90: number[];
   resolutionRate: number | null;
   resolutionTrend: Trend | null;
   messagesCount: number;
@@ -67,6 +70,7 @@ export async function getOverviewStatsForUser(userId: string, timeZone: string =
     conversationsCount: conversations.length,
     conversationsTrend: weekOverWeekTrend(conversationDates),
     conversationsSpark: bucketByDay(conversationDates, 7, timeZone),
+    conversationsDaily90: bucketByDay(conversationDates, 90, timeZone),
     resolutionRate,
     // Trend of the *rate* (resolved / total, per week) rather than weekOverWeekTrend(resolvedDates)
     // — that would report how the raw count of resolved conversations moved, a different quantity

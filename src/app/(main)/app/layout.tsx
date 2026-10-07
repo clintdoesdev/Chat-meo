@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { Sidebar } from "@/components/app/sidebar";
 import { TopBar } from "@/components/app/top-bar";
 
 const MAX_NOTIFICATIONS = 8;
@@ -40,15 +41,20 @@ export default async function AppLayout({
   }));
 
   return (
-    <div className="min-h-screen">
-      <TopBar
-        name={session.user.name ?? ""}
-        email={session.user.email ?? ""}
-        notifications={notifications}
-      />
-      <main className="mx-auto max-w-[1240px] px-[22px] pb-24 pt-[26px] min-[760px]:pb-10">
-        {children}
-      </main>
+    // Desktop: dark sidebar rail + one big rounded main panel (header row, then the page);
+    // phones: top logo bar, page, bottom tab bar.
+    <div className="min-h-screen min-[760px]:flex min-[760px]:p-3 min-[760px]:pl-0">
+      <Sidebar />
+      <div className="min-w-0 flex-1 min-[760px]:min-h-[calc(100vh-24px)] min-[760px]:rounded-[32px] min-[760px]:border min-[760px]:border-line min-[760px]:bg-[#101010]">
+        <TopBar
+          name={session.user.name ?? ""}
+          email={session.user.email ?? ""}
+          notifications={notifications}
+        />
+        <main className="mx-auto max-w-[1240px] px-[22px] pb-24 pt-[26px] min-[760px]:px-8 min-[760px]:pb-10 min-[760px]:pt-5">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

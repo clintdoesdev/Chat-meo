@@ -989,7 +989,7 @@ export function InboxView({
       {/* WhatsApp-style chat list: title bar, pill search, filter chips, Archived row, rows. */}
       <section className="-mx-[22px] -mt-[26px] min-h-[calc(100vh-64px)] bg-[#0b0b0b] pb-8 min-[760px]:mx-0 min-[760px]:mt-0 min-[760px]:rounded-[24px] min-[760px]:border min-[760px]:border-line">
         <div className="flex items-center justify-between px-[18px] pb-2 pt-4">
-          <h1 className="text-[28px] font-bold tracking-tight text-text">Inbox</h1>
+          <h1 className="text-[28px] font-bold tracking-tight text-text min-[760px]:invisible">Inbox</h1>
           <div className="flex items-center gap-1">
             <button
               type="button"

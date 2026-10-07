@@ -8,6 +8,8 @@ import { signOutAction } from "@/lib/actions/auth";
 type AvatarMenuProps = {
   name: string;
   email: string;
+  /** Desktop header: a chip with the avatar, first name and a chevron instead of a bare circle. */
+  showName?: boolean;
 };
 
 function initialsFor(name: string, email: string): string {
@@ -20,7 +22,7 @@ function initialsFor(name: string, email: string): string {
     .join("");
 }
 
-export function AvatarMenu({ name, email }: AvatarMenuProps) {
+export function AvatarMenu({ name, email, showName = false }: AvatarMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -41,9 +43,23 @@ export function AvatarMenu({ name, email }: AvatarMenuProps) {
         onClick={() => setOpen((value) => !value)}
         aria-label="Account menu"
         data-fx-skip
-        className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-grad-orange text-[13px] font-bold text-white"
+        className={
+          showName
+            ? "flex items-center gap-2 rounded-full transition min-[760px]:bg-card-2 min-[760px]:py-1 min-[760px]:pl-1 min-[760px]:pr-3 min-[760px]:ring-1 min-[760px]:ring-line-2 min-[760px]:hover:bg-[#222]"
+            : "flex items-center"
+        }
       >
-        {initialsFor(name, email)}
+        <span className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-grad-orange text-[13px] font-bold text-white min-[760px]:h-[34px] min-[760px]:w-[34px]">
+          {initialsFor(name, email)}
+        </span>
+        {showName && (
+          <span className="hidden items-center gap-1.5 text-[13px] font-semibold min-[760px]:flex">
+            {(name.trim() || email).split(/\s+/)[0]}
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </span>
+        )}
       </button>
 
       {open && (

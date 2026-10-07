@@ -44,7 +44,7 @@ export default async function StudioPage() {
 
   return (
     <div>
-      <h1 className="mb-1 text-[22px] font-bold tracking-tight">Studio</h1>
+      <h1 className="mb-1 text-[22px] font-bold tracking-tight min-[760px]:hidden">Studio</h1>
       <p className="mb-6 text-[12.5px] text-muted">
         Pick a bot to open its flow. Right-click (or long-press on mobile) a card to delete it.
       </p>

@@ -49,7 +49,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <div className="mb-[22px]">
-        <h1 className="text-[22px] font-bold tracking-tight">Settings</h1>
+        <h1 className="text-[22px] font-bold tracking-tight min-[760px]:hidden">Settings</h1>
         <p className="mt-0.5 text-[12.5px] text-muted">Signed in as {user.email}</p>
       </div>
 
