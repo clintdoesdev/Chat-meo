@@ -48,6 +48,11 @@ export function SignInCard() {
       email,
       password,
       redirect: false,
+      // Without an explicit redirectTo, next-auth/react defaults it to window.location.href and
+      // then reads `?error=` off the returned URL to decide whether sign-in failed — so if this
+      // page was ever reached via /signin?error=… (pages.error points here), every later sign-in
+      // "fails" client-side even though the server accepted it and set the session cookie.
+      redirectTo: callbackUrl,
     });
 
     setPending(false);
@@ -82,6 +87,7 @@ export function SignInCard() {
       password: credentials.password,
       code,
       redirect: false,
+      redirectTo: callbackUrl,
     });
 
     setPending(false);
