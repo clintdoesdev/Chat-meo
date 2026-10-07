@@ -203,7 +203,7 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
   return (
     <div
       ref={rootRef}
-      className={`relative w-[186px] rounded-[14px] border bg-[#161616] p-3 text-[12px] shadow-[0_16px_40px_-18px_rgba(0,0,0,.9)] ${
+      className={`relative w-[196px] rounded-[18px] border bg-[#161616] p-3.5 text-[12px] shadow-[0_16px_40px_-18px_rgba(0,0,0,.9)] ${
         wobbling ? "node-wobble" : ""
       }`}
       style={{
@@ -245,16 +245,16 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
         />
       )}
 
-      <div className="mb-1 flex items-center gap-2 text-[12px] font-bold">
+      <div className="mb-1.5 flex items-center gap-2 text-[13px] font-bold">
         <span
-          className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[7px]"
+          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[10px] ring-1 ring-white/10"
           style={{
             background: `${color}26`,
             color,
             boxShadow: canAttachLogic ? `0 0 8px 1px ${color}55` : undefined,
           }}
         >
-          <Icon size={11} />
+          <Icon size={14} />
         </span>
         <span className="truncate">{data.label || meta?.label}</span>
       </div>

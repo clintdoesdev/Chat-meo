@@ -3,13 +3,30 @@
 import Link from "next/link";
 import { useTransition } from "react";
 import { LongPressMenu } from "@/components/app/long-press-menu";
-import { MeoMark } from "@/components/meo-mark";
+import { BotAvatarTile } from "@/components/app/overview/bots-table";
+import { NavFlowsIcon } from "@/components/icons";
 import { deleteBot } from "@/lib/actions/bots";
+
+// Same tinted "asset card" family as the Overview's bot cards, cycled per position.
+const TINTS = [
+  "bg-[linear-gradient(160deg,rgba(255,138,60,.2),rgba(255,92,22,.06))] border-orange-2/20",
+  "bg-[linear-gradient(160deg,rgba(255,196,138,.16),rgba(255,148,64,.05))] border-[#ffc48a]/20",
+  "bg-[linear-gradient(160deg,rgba(255,106,61,.18),rgba(217,58,11,.06))] border-[#ff6a3d]/20",
+];
 
 export function FlowPickerCard({
   bot,
+  index = 0,
 }: {
-  bot: { id: string; name: string; slug: string; status: "DRAFT" | "LIVE" };
+  bot: {
+    id: string;
+    name: string;
+    slug: string;
+    status: "DRAFT" | "LIVE";
+    avatarUrl?: string | null;
+    conversationCount?: number;
+  };
+  index?: number;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -27,29 +44,33 @@ export function FlowPickerCard({
       <Link
         href={`/app/studio/${bot.slug}`}
         aria-busy={pending}
-        className={`flex items-center gap-3 rounded-2xl border border-line bg-card p-4 transition hover:-translate-y-[2px] hover:border-orange-2/40 ${
-          pending ? "pointer-events-none opacity-50" : ""
-        }`}
+        className={`flex min-h-[168px] flex-col justify-between rounded-[22px] border p-4 transition hover:-translate-y-0.5 ${
+          TINTS[index % TINTS.length]
+        } ${pending ? "pointer-events-none opacity-50" : ""}`}
       >
-        <span
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px]"
-          style={{ background: "rgba(255,92,22,.15)" }}
-        >
-          <MeoMark size={20} />
-        </span>
-        <div className="min-w-0">
-          <div className="truncate text-[14px] font-semibold">{bot.name}</div>
-          <div className="truncate text-[11.5px] text-muted">{bot.slug}</div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[16px] font-bold">{bot.name}</div>
+            <div className="mt-1 truncate text-[12.5px] text-muted">
+              {bot.conversationCount === undefined
+                ? bot.slug
+                : `${bot.conversationCount.toLocaleString()} ${bot.conversationCount === 1 ? "chat" : "chats"}`}
+            </div>
+          </div>
+          <span
+            className={`flex-shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${
+              bot.status === "LIVE" ? "bg-ok/10 text-ok" : "bg-white/[.06] text-muted"
+            }`}
+          >
+            {bot.status === "LIVE" ? "Live" : "Draft"}
+          </span>
         </div>
-        <span
-          className={`ml-auto flex-shrink-0 rounded-full border px-[11px] py-1 text-[11px] font-semibold ${
-            bot.status === "LIVE"
-              ? "border-ok/30 bg-ok/10 text-ok"
-              : "border-line-2 bg-card-2 text-muted"
-          }`}
-        >
-          {bot.status === "LIVE" ? "Live" : "Draft"}
-        </span>
+        <div className="flex items-end justify-between gap-2">
+          <BotAvatarTile bot={{ avatarUrl: bot.avatarUrl ?? null }} size={42} />
+          <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-orange-2">
+            <NavFlowsIcon size={13} /> Open flow
+          </span>
+        </div>
       </Link>
     </LongPressMenu>
   );

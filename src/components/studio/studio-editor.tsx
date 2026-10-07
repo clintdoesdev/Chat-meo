@@ -726,7 +726,7 @@ function StudioCanvas({
             type="button"
             onClick={handlePublish}
             disabled={status === "LIVE"}
-            className="rounded-full bg-grad-orange px-4 py-2 text-[13px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_8px_24px_-8px_rgba(255,92,22,.6)] disabled:opacity-50"
+            className="rounded-full bg-orange px-5 py-2 text-[13px] font-bold text-[#140700] shadow-[0_10px_24px_-10px_rgba(255,92,22,.9)] transition hover:brightness-110 disabled:opacity-50"
           >
             {status === "LIVE" ? "Published" : "Publish"}
           </button>
@@ -734,7 +734,7 @@ function StudioCanvas({
       </header>
 
       <div
-        className="flex h-[calc(100vh-260px)] min-h-[520px] flex-col overflow-hidden rounded-[18px] border border-line-2 min-[1020px]:h-[calc(100vh-200px)] min-[1020px]:flex-row"
+        className="flex h-[calc(100vh-260px)] min-h-[520px] flex-col gap-3 min-[1020px]:h-[calc(100vh-215px)] min-[1020px]:flex-row"
       >
         <NodePalette
           dragCallbacks={{
@@ -744,7 +744,10 @@ function StudioCanvas({
           }}
         />
 
-        <div ref={canvasRef} className="studio-flow-canvas relative min-h-[380px] flex-1 bg-[#0C0C0C]">
+        <div
+          ref={canvasRef}
+          className="studio-flow-canvas relative min-h-[380px] flex-1 overflow-hidden rounded-[26px] border border-orange-2/15 bg-[radial-gradient(120%_80%_at_0%_0%,rgba(255,138,60,.12),transparent_55%),#0c0c0c]"
+        >
           {paletteDrag && (
             <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center rounded-[14px] border-2 border-dashed border-orange-2/60 bg-orange-2/5 pt-4">
               <span className="rounded-full border border-orange-2/40 bg-[#1c1c1c]/90 px-3 py-1.5 text-[12px] font-semibold text-orange-2 shadow-[0_12px_30px_-10px_rgba(0,0,0,.9)]">
@@ -777,7 +780,7 @@ function StudioCanvas({
                 proOptions={{ hideAttribution: true }}
                 deleteKeyCode={["Backspace", "Delete"]}
               >
-                <Background gap={24} color="rgba(255,255,255,.06)" />
+                <Background gap={22} size={1.6} color="rgba(255,138,60,.16)" />
               </ReactFlow>
             </NodeIssuesContext.Provider>
           </StudioNodeActionsContext.Provider>

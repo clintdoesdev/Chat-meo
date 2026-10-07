@@ -124,8 +124,8 @@ function DelayField({
 const sheetPositionClass =
   "fixed inset-x-0 bottom-0 z-[80] max-h-[65vh] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] " +
   "transition-transform duration-300 ease-out min-[1020px]:static min-[1020px]:z-auto min-[1020px]:max-h-none " +
-  "min-[1020px]:w-[260px] min-[1020px]:shrink-0 min-[1020px]:translate-y-0 min-[1020px]:rounded-t-none " +
-  "min-[1020px]:border-t-0 min-[1020px]:border-l min-[1020px]:pb-0";
+  "min-[1020px]:w-[290px] min-[1020px]:shrink-0 min-[1020px]:translate-y-0 min-[1020px]:rounded-[26px] " +
+  "min-[1020px]:border min-[1020px]:pb-0";
 
 export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete }: NodeInspectorProps) {
   const [imageError, setImageError] = useState<string | null>(null);
@@ -151,7 +151,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
   if (!node || !node.type) {
     return (
       <aside
-        className={`${sheetPositionClass} translate-y-full border-line bg-[#111] p-4 min-[1020px]:translate-y-0`}
+        className={`${sheetPositionClass} translate-y-full border-line bg-card p-4 min-[1020px]:translate-y-0`}
       >
         <div className="flex flex-col items-center gap-2.5 py-6 text-center min-[1020px]:py-10">
           <MeoMark size={28} />
@@ -172,7 +172,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
         className="fixed inset-0 z-[75] bg-black/50 min-[1020px]:hidden"
       />
       <aside
-        className={`${sheetPositionClass} translate-y-0 overflow-auto border-line bg-[#111] p-4`}
+        className={`${sheetPositionClass} translate-y-0 overflow-auto border-line bg-card p-4 min-[1020px]:p-5`}
       >
         <div className="mb-3 flex items-center justify-between min-[1020px]:hidden">
           <span className="h-1 w-9 rounded-full bg-white/15" />

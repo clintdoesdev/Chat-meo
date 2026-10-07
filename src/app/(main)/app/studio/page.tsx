@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { CreateBotButton } from "@/components/app/create-bot-modal";
 import { FlowPickerCard } from "@/components/app/flow-picker-card";
 import { MeoMark } from "@/components/meo-mark";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +18,14 @@ export default async function StudioPage() {
   const bots = await prisma.bot.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, slug: true, status: true },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      status: true,
+      avatarUrl: true,
+      _count: { select: { conversations: true } },
+    },
   });
 
   if (bots.length === 1) {
@@ -45,12 +53,22 @@ export default async function StudioPage() {
   return (
     <div>
       <h1 className="mb-1 text-[22px] font-bold tracking-tight min-[760px]:hidden">Studio</h1>
-      <p className="mb-6 text-[12.5px] text-muted">
-        Pick a bot to open its flow. Right-click (or long-press on mobile) a card to delete it.
-      </p>
-      <div className="grid grid-cols-1 gap-3 min-[640px]:grid-cols-2">
-        {bots.map((bot) => (
-          <FlowPickerCard key={bot.id} bot={bot} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[19px] font-bold tracking-tight">Your flows</h2>
+          <p className="text-[12.5px] text-muted">
+            Pick a bot to open its flow. Right-click (or long-press on mobile) a card to delete it.
+          </p>
+        </div>
+        <CreateBotButton />
+      </div>
+      <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 min-[1000px]:grid-cols-3 min-[1300px]:grid-cols-4">
+        {bots.map((bot, index) => (
+          <FlowPickerCard
+            key={bot.id}
+            index={index}
+            bot={{ ...bot, conversationCount: bot._count.conversations }}
+          />
         ))}
       </div>
     </div>
