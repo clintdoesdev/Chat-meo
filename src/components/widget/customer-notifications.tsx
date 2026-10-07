@@ -76,6 +76,9 @@ export function useCustomerNotifications({
   const [busy, setBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [standalone, setStandalone] = useState(false);
+  // Bumped to re-evaluate permission/subscription — e.g. when the customer comes back from their
+  // browser settings after unblocking notifications.
+  const [checkNonce, setCheckNonce] = useState(0);
   const registrationRef = useRef<Promise<ServiceWorkerRegistration> | null>(null);
   const onMessageRef = useRef(onServiceWorkerMessage);
   onMessageRef.current = onServiceWorkerMessage;
@@ -155,13 +158,9 @@ export function useCustomerNotifications({
       try {
         const registration = await registrationRef.current;
         if (!registration) throw new Error("Service worker unavailable.");
-        const existing = await registration.pushManager.getSubscription();
-        // Permission granted but no subscription means the customer turned notifications off in
-        // the chat (we unsubscribe on "off") — respect that rather than re-subscribing.
-        if (!existing) {
-          if (!cancelled) setState("off");
-          return;
-        }
+        // Permission is granted, so (re)subscribing never shows a prompt — always make sure a live
+        // subscription exists: a missing one (rotated, expired, cleared site data) would otherwise
+        // mean replies silently never arrive.
         const subscription = await ensurePushSubscription(registration);
         await postSubscription({ botPublicKey, visitorId, subscription });
         if (!cancelled) setState("on");
@@ -173,7 +172,35 @@ export function useCustomerNotifications({
     return () => {
       cancelled = true;
     };
-  }, [enabled, botPublicKey, visitorId]);
+  }, [enabled, botPublicKey, visitorId, checkNonce]);
+
+  // Coming back to the chat (from settings, from another app) re-checks everything.
+  useEffect(() => {
+    if (!enabled) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setCheckNonce((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [enabled]);
+
+  const recheck = useCallback(() => setCheckNonce((n) => n + 1), []);
+
+  /** Re-sends the "notifications are on" confirmation push — the bell's "test it" action. */
+  const sendTest = useCallback(async () => {
+    if (!visitorId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const registration = await (registrationRef.current ?? navigator.serviceWorker.ready);
+      const subscription = await ensurePushSubscription(registration);
+      await postSubscription({ botPublicKey, visitorId, subscription, confirm: true });
+    } catch (err) {
+      setError(friendlyPushError(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [botPublicKey, visitorId, busy]);
 
   const turnOn = useCallback(async () => {
     if (!visitorId || busy) return;
@@ -231,7 +258,18 @@ export function useCustomerNotifications({
     setInstallPrompt(null);
   }, [installPrompt]);
 
-  return { state, error, busy, turnOn, turnOff, canInstall: installPrompt !== null && !standalone, install, standalone };
+  return {
+    state,
+    error,
+    busy,
+    turnOn,
+    turnOff,
+    sendTest,
+    recheck,
+    canInstall: installPrompt !== null && !standalone,
+    install,
+    standalone,
+  };
 }
 
 function BellIcon({ off = false }: { off?: boolean }) {
@@ -249,12 +287,13 @@ export function NotifyBell({
   state,
   busy,
   onTurnOn,
-  onTurnOff,
+  onTest,
 }: {
   state: NotifyState;
   busy: boolean;
   onTurnOn: () => void;
-  onTurnOff: () => void;
+  /** Notifications are on: tapping sends a test one, so the customer can see it works. */
+  onTest: () => void;
 }) {
   if (state === "loading" || state === "unsupported") return null;
   const on = state === "on";
@@ -262,11 +301,11 @@ export function NotifyBell({
     <button
       type="button"
       className={`cm-bell${on ? " is-on" : ""}`}
-      onClick={on ? onTurnOff : onTurnOn}
+      onClick={on ? onTest : onTurnOn}
       disabled={busy || state === "ios-install" || state === "blocked"}
       aria-pressed={on}
-      aria-label={on ? "Turn off notifications" : "Turn on notifications"}
-      title={on ? "Notifications on" : "Notifications off"}
+      aria-label={on ? "Notifications are on — send a test" : "Turn on notifications"}
+      title={on ? "Notifications on · tap to test" : "Notifications off"}
     >
       <BellIcon off={!on} />
     </button>

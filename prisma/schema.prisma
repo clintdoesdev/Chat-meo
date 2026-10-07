@@ -248,6 +248,19 @@ model Conversation {
   /// `status`/HANDOFF, which is about whether the *bot* still needs to act, not whether a human
   /// has looked at the thread yet.
   lastReadAt    DateTime?
+  /// Last time the customer had their chat open and on screen (the chat page reports it while
+  /// polling) — drives the Inbox's "read" ticks on the seller's own replies.
+  visitorLastSeenAt DateTime?
+  /// Heartbeats for the live "typing…" indicators on each side; considered stale after a few
+  /// seconds, so nothing ever has to clear them.
+  agentTypingAt     DateTime?
+  visitorTypingAt   DateTime?
+  /// Optional address the customer gave so a reply still reaches them when push can't (no
+  /// notification permission, an iPhone that never installed the app, a dead subscription) —
+  /// see notifyVisitorOfAgentMessage in src/lib/push/send.ts.
+  visitorEmail      String?
+  /// When the email fallback last fired, so a burst of replies sends one email, not ten.
+  visitorEmailedAt  DateTime?
   createdAt     DateTime           @default(now())
 
   bot      Bot                 @relation(fields: [botId], references: [id], onDelete: Cascade)

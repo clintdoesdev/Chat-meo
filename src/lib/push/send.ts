@@ -1,4 +1,6 @@
 import { after } from "next/server";
+import { appOrigin } from "@/lib/app-origin";
+import { sendVisitorReplyEmail } from "@/lib/email/send";
 import { prisma } from "@/lib/prisma";
 import { ensureFcmConfigured, getFcmConfigError, getMessaging } from "@/lib/push/fcm";
 import { ensurePushConfigured, getVapidConfigError, webpush } from "@/lib/push/vapid";
@@ -234,19 +236,36 @@ export function notifyVisitorOfAgentMessage(conversationId: string, text: string
         where: { id: conversationId },
         select: {
           visitorId: true,
+          visitorEmail: true,
+          visitorEmailedAt: true,
+          visitorLastSeenAt: true,
           bot: { select: { id: true, name: true, apiKeys: { take: 1, select: { publicKey: true } } } },
         },
       });
       const publicKey = conversation?.bot.apiKeys[0]?.publicKey;
       if (!conversation || !publicKey) return;
 
-      await sendPushToVisitor(conversation.bot.id, conversation.visitorId, {
+      const body = previewText(text);
+      const push = await sendPushToVisitor(conversation.bot.id, conversation.visitorId, {
         title: conversation.bot.name,
-        body: previewText(text),
+        body,
         url: `/c/${publicKey}`,
         conversationId,
         icon: `/c/${publicKey}/icon/192`,
       });
+
+      // Email fallback: when no device could be pushed (never allowed notifications, an iPhone
+      // that never installed the app, every subscription expired) and the customer isn't looking
+      // at the chat right now, so the reply still reaches them. At most one email per 10 minutes
+      // per conversation — a burst of replies is one "they replied" email, not ten.
+      const now = Date.now();
+      const activeNow = conversation.visitorLastSeenAt && now - conversation.visitorLastSeenAt.getTime() < 60_000;
+      const recentlyEmailed = conversation.visitorEmailedAt && now - conversation.visitorEmailedAt.getTime() < 10 * 60_000;
+      if (push.sent === 0 && conversation.visitorEmail && !activeNow && !recentlyEmailed) {
+        const link = `${await appOrigin()}/c/${publicKey}?v=${encodeURIComponent(conversation.visitorId)}`;
+        await sendVisitorReplyEmail(conversation.visitorEmail, conversation.bot.name, body, link);
+        await prisma.conversation.update({ where: { id: conversationId }, data: { visitorEmailedAt: new Date() } });
+      }
     } catch (error) {
       console.error("[push] failed to notify visitor of agent message", { conversationId, error });
     }

@@ -31,9 +31,10 @@ export function ChatPage({
   bot: PublicBot;
   publicKey: string;
   visitorId: string | null;
-  mode: "embed" | "app";
+  mode: "embed" | "app" | "preview";
 }) {
-  if (!bot.live) return <ChatErrorScreen message="This bot isn't live yet." />;
+  // The owner's preview works before the bot is published; real visitors need it live.
+  if (!bot.live && mode !== "preview") return <ChatErrorScreen message="This bot isn't live yet." />;
 
   const primary = bot.primaryColor;
   const primary2 = lightenHex(primary, 0.22);

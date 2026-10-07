@@ -12,13 +12,17 @@ export default async function WidgetPage({
   searchParams,
 }: {
   params: Promise<{ publicKey: string }>;
-  searchParams: Promise<{ v?: string }>;
+  searchParams: Promise<{ v?: string; preview?: string }>;
 }) {
   const { publicKey } = await params;
-  const { v: visitorId } = await searchParams;
+  const { v: visitorId, preview } = await searchParams;
 
   const bot = await getPublicBot(publicKey);
   if (!bot) return <ChatErrorScreen message="This chat isn't available." />;
 
-  return <ChatPage bot={bot} publicKey={publicKey} visitorId={visitorId || null} mode="embed" />;
+  // `?preview=1` is the bot settings "Live preview": it talks to /api/chat/preview, which only
+  // the signed-in owner can use and which never stores anything.
+  return (
+    <ChatPage bot={bot} publicKey={publicKey} visitorId={preview ? null : visitorId || null} mode={preview ? "preview" : "embed"} />
+  );
 }

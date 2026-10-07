@@ -61,6 +61,17 @@ export async function sendAgentReply(
   return sendAgentReplyForUser(session.user.id, conversationId, content, replyToId, attachment);
 }
 
+/** "The seller is typing" heartbeat for the customer's chat (see /api/chat/history's
+ * agentTyping) — the Inbox composer sends one every few seconds while the seller types. */
+export async function markAgentTyping(conversationId: string): Promise<void> {
+  const session = await auth();
+  if (!session?.user?.id) return;
+  await prisma.conversation.updateMany({
+    where: { id: conversationId, bot: { userId: session.user.id } },
+    data: { agentTypingAt: new Date() },
+  });
+}
+
 /** Stars or unstars a single message — purely an Inbox organization concept (like
  * Conversation.archived), no effect on engine/bot behavior. Scoped to bots the signed-in user
  * owns via the conversation → bot relation. */

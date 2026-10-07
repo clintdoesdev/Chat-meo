@@ -181,3 +181,21 @@ export function betaFeedbackTemplate(
     ),
   };
 }
+
+/** A business replied to a customer's chat — the fallback when no push notification could reach
+ * them (see notifyVisitorOfAgentMessage). */
+export function visitorReplyTemplate(botName: string, preview: string, link: string): { subject: string; html: string } {
+  const safeBot = escapeHtml(botName);
+  return {
+    subject: `${botName} replied to your message`,
+    html: shell(
+      `${safeBot} replied: ${escapeHtml(preview)}`,
+      `<p style="margin:0 0 4px 0;font-weight:600;font-size:16px;">${safeBot} replied to you</p>
+       <div style="margin:12px 0 0 0;padding:12px 14px;border-radius:12px;background:#f4f4f5;color:${INK};white-space:pre-line;">${escapeHtml(preview)}</div>
+       <p style="margin:20px 0 0 0;">
+         <a href="${escapeHtml(link)}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:${ORANGE};color:#fff;font-weight:600;text-decoration:none;">Open the chat</a>
+       </p>
+       <p style="margin:16px 0 0 0;color:${MUTED};font-size:13px;">You're getting this because you asked ${safeBot} to email you when they reply.</p>`,
+    ),
+  };
+}

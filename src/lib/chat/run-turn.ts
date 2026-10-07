@@ -18,6 +18,9 @@ export type RunTurnParams = {
   botPublicKey: string;
   visitorId: string;
   message?: string;
+  /** The customer swiped/long-pressed "Reply" on this message — kept only if it's in the same
+   * conversation. */
+  replyToId?: string;
 };
 
 export type RunTurnDeps = {
@@ -116,7 +119,7 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
 
   const found = await findOrCreateConversation(apiKey.bot.id, params.visitorId, () => createInitialState(graph));
   if (found.kind === "human") {
-    return storeForHuman(found.conversation, apiKey.bot.userId, apiKey.bot.name, params.message);
+    return storeForHuman(found.conversation, apiKey.bot.userId, apiKey.bot.name, params.message, params.replyToId);
   }
   let conversation = found.conversation;
   if (conversation.status === "RESOLVED") {
@@ -142,7 +145,12 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
 
   if (params.message) {
     await prisma.message.create({
-      data: { conversationId: conversation.id, role: "USER", content: params.message },
+      data: {
+        conversationId: conversation.id,
+        role: "USER",
+        content: params.message,
+        replyToId: await sameConversationReply(conversation.id, params.replyToId),
+      },
     });
   }
 
@@ -237,13 +245,18 @@ async function runPythonBotTurnFor(
 ): Promise<RunTurnResult> {
   const found = await findOrCreateConversation(botId, params.visitorId);
   if (found.kind === "human") {
-    return storeForHuman(found.conversation, botUserId, botName, params.message);
+    return storeForHuman(found.conversation, botUserId, botName, params.message, params.replyToId);
   }
   const conversation = found.conversation;
 
   if (params.message) {
     await prisma.message.create({
-      data: { conversationId: conversation.id, role: "USER", content: params.message },
+      data: {
+        conversationId: conversation.id,
+        role: "USER",
+        content: params.message,
+        replyToId: await sameConversationReply(conversation.id, params.replyToId),
+      },
     });
   }
 
@@ -328,9 +341,17 @@ async function storeForHuman(
   sellerId: string,
   botName: string,
   message: string | undefined,
+  replyToId?: string,
 ): Promise<RunTurnResult> {
   if (message) {
-    await prisma.message.create({ data: { conversationId: conversation.id, role: "USER", content: message } });
+    await prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        role: "USER",
+        content: message,
+        replyToId: await sameConversationReply(conversation.id, replyToId),
+      },
+    });
     if (!conversation.blocked) {
       notifySellerOfVisitorMessage(sellerId, botName, conversation.id, message);
     }
@@ -353,6 +374,7 @@ export async function storeVisitorAttachment(params: {
   visitorId: string;
   attachment: ValidAttachment;
   caption?: string;
+  replyToId?: string;
 }): Promise<RunTurnResult> {
   const apiKey = await prisma.botApiKey.findUnique({
     where: { publicKey: params.botPublicKey },
@@ -371,6 +393,7 @@ export async function storeVisitorAttachment(params: {
       contentType: params.attachment.kind,
       caption,
       fileName: params.attachment.fileName ?? null,
+      replyToId: await sameConversationReply(conversation.id, params.replyToId),
     },
   });
 
@@ -380,4 +403,11 @@ export async function storeVisitorAttachment(params: {
   }
 
   return { kind: "stored_only", status: conversation.status === "HANDOFF" ? "HANDOFF" : "RUNNING" };
+}
+
+/** A reply target is honoured only when it's a message in this same conversation. */
+async function sameConversationReply(conversationId: string, replyToId: string | undefined): Promise<string | undefined> {
+  if (!replyToId) return undefined;
+  const target = await prisma.message.findUnique({ where: { id: replyToId }, select: { conversationId: true } });
+  return target?.conversationId === conversationId ? replyToId : undefined;
 }

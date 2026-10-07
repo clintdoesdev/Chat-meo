@@ -14,6 +14,7 @@ const BodySchema = z.object({
   /** A photo/video/document/voice note — stored for the seller, never sent to the bot (see
    * storeVisitorAttachment). `message` is its caption then. */
   attachment: AttachmentSchema.optional(),
+  replyToId: z.string().max(64).optional(),
 });
 
 const RATE_LIMIT_REPLY = "You're sending messages a little fast — please wait a moment and try again.";
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
       visitorId: parsed.data.visitorId,
       attachment: parsed.data.attachment,
       caption: parsed.data.message,
+      replyToId: parsed.data.replyToId,
     });
     if (result.kind === "not_found") {
       return NextResponse.json({ error: "Bot not found." }, { status: 404, headers: cors });

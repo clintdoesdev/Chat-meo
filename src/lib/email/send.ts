@@ -8,6 +8,7 @@ import {
   securityAlertTemplate,
   supportReplyTemplate,
   twoFactorCodeTemplate,
+  visitorReplyTemplate,
 } from "@/lib/email/templates";
 
 async function dispatch(
@@ -89,4 +90,9 @@ export function sendBetaFeedbackEmail(
       ? [{ filename: `screenshot.${ext}`, content: screenshot.buffer, contentType: screenshot.contentType }]
       : undefined,
   );
+}
+
+/** Customer-facing: "<bot> replied" with a link back into their chat. */
+export function sendVisitorReplyEmail(to: string, botName: string, preview: string, link: string) {
+  return dispatch(to, visitorReplyTemplate(botName, preview, link));
 }

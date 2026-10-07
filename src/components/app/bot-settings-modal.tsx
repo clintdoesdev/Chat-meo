@@ -514,12 +514,14 @@ export function BotSettingsModal({
               </div>
 
               <div className="border-t border-line bg-[#0c0c0c] p-4 min-[720px]:border-l min-[720px]:border-t-0">
-                <p className="mb-2.5 text-xs font-semibold text-muted">Live preview</p>
+                <p className="mb-2.5 text-xs font-semibold text-muted">
+                  Live preview <span className="font-normal">· nothing you send here is saved</span>
+                </p>
                 <div className="overflow-hidden rounded-2xl border border-line-2" style={{ height: 520 }}>
                   <iframe
                     key={previewNonce}
                     title="Widget preview"
-                    src={`/widget/${config.publicKey}?v=preview-${botId}&_=${previewNonce}`}
+                    src={`/widget/${config.publicKey}?preview=1&_=${previewNonce}`}
                     className="h-full w-full"
                   />
                 </div>

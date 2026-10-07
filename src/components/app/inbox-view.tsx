@@ -34,6 +34,7 @@ import {
   exportConversationsAsText,
   forwardMessage,
   getConversationMessages,
+  markAgentTyping,
   listConversations,
   resolveConversation,
   restartBotForConversation,
@@ -454,6 +455,7 @@ export function InboxView({
   const [rowDeleting, setRowDeleting] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const lastTypingPingRef = useRef(0);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const sendingReplyRef = useRef(false);
@@ -523,7 +525,13 @@ export function InboxView({
       const result = await getConversationMessages(activeId);
       if (!result || activeIdRef.current !== activeId) return;
       setDetail((prev) =>
-        prev && prev.messages.length === result.messages.length && prev.status === result.status ? prev : result,
+        prev &&
+        prev.messages.length === result.messages.length &&
+        prev.status === result.status &&
+        prev.visitorTyping === result.visitorTyping &&
+        prev.visitorLastSeenAt === result.visitorLastSeenAt
+          ? prev
+          : result,
       );
     }, DETAIL_POLL_MS);
     return () => clearInterval(interval);
@@ -1140,11 +1148,20 @@ export function InboxView({
             </h3>
             {detail && (
               <p className="truncate text-[12.5px] leading-tight text-muted">
-                {detail.botName} ·{" "}
-                <span className={detail.status === "HANDOFF" ? "font-semibold text-orange-2" : ""}>
-                  {detail.status === "HANDOFF" ? "needs you" : detail.status === "RESOLVED" ? "resolved" : "with the bot"}
-                </span>
-                {detail.blocked && <span className="text-bad"> · blocked</span>}
+                {detail.visitorTyping ? (
+                  <span className="font-semibold text-orange-2">typing…</span>
+                ) : (
+                  <>
+                    {detail.botName} ·{" "}
+                    <span className={detail.status === "HANDOFF" ? "font-semibold text-orange-2" : ""}>
+                      {detail.status === "HANDOFF" ? "needs you" : detail.status === "RESOLVED" ? "resolved" : "with the bot"}
+                    </span>
+                    {detail.visitorLastSeenAt && Date.now() - new Date(detail.visitorLastSeenAt).getTime() < 60_000 && (
+                      <span className="text-ok"> · online</span>
+                    )}
+                    {detail.blocked && <span className="text-bad"> · blocked</span>}
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -1292,6 +1309,10 @@ export function InboxView({
                     message={item.message}
                     isMine={item.message.role !== "USER"}
                     firstInRun={item.firstInRun}
+                    seenByCustomer={
+                      Boolean(detail.visitorLastSeenAt) &&
+                      new Date(item.message.createdAt).getTime() <= new Date(detail.visitorLastSeenAt!).getTime()
+                    }
                     visitorId={detail.visitorId}
                     starring={starringId === item.message.id}
                     deleting={deletingMessageId === item.message.id}
@@ -1329,7 +1350,14 @@ export function InboxView({
             {replyError && <p className="mx-2.5 mb-1.5 rounded-lg bg-[#1d1d1d] px-3 py-1.5 text-[12px] text-bad">{replyError}</p>}
             <ChatComposer
               value={replyText}
-              onChange={setReplyText}
+              onChange={(value) => {
+                setReplyText(value);
+                // Throttled "typing…" heartbeat for the customer's chat.
+                if (activeId && value.trim() && Date.now() - lastTypingPingRef.current > 3000) {
+                  lastTypingPingRef.current = Date.now();
+                  void markAgentTyping(activeId);
+                }
+              }}
               onSendText={() => void handleSendReply()}
               onSendAttachment={(attachment) => sendReply(attachment)}
               busy={sendingReply}
@@ -1427,6 +1455,16 @@ export function InboxView({
 
 // One message bubble, plus its swipe-to-reply gesture (touch) and hover action row (Reply, React,
 // Star, Copy, Forward, Delete — desktop's equivalent of a right-click/long-press context menu).
+/** WhatsApp-style receipt: one tick = sent, two orange ticks = the customer has seen it. */
+function DoubleTick({ read }: { read: boolean }) {
+  return (
+    <svg width={read ? 17 : 12} height="11" viewBox={read ? "0 0 17 11" : "0 0 12 11"} fill="none" aria-label={read ? "Seen" : "Sent"}>
+      <path d="M1 6l3.2 3.2L11 2" stroke={read ? "#ff8a3c" : "currentColor"} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      {read && <path d="M6.5 9.2L13.5 2" stroke="#ff8a3c" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
 /** Invisible run of space at the end of a bubble's text, so the absolutely-positioned time in the
  * bottom-right corner never overlaps the last line (the WhatsApp "float the time" trick). */
 function MetaSpacer({ wide = false }: { wide?: boolean }) {
@@ -1440,6 +1478,7 @@ function MessageRow({
   message,
   isMine,
   firstInRun,
+  seenByCustomer,
   visitorId,
   starring,
   deleting,
@@ -1462,6 +1501,8 @@ function MessageRow({
   isMine: boolean;
   /** First bubble of a run from this side — gets the tail and a little extra space above. */
   firstInRun: boolean;
+  /** The customer has had the chat open since this was sent — shown as read ticks. */
+  seenByCustomer: boolean;
   visitorId: string;
   starring: boolean;
   deleting: boolean;
@@ -1623,7 +1664,7 @@ function MessageRow({
           >
             {message.role === "BOT" && <span className="font-semibold">Bot ·</span>}
             {clockTime(message.createdAt)}
-            {isMine && <ActionsCheckIcon size={13} className="text-orange-2" />}
+            {isMine && <DoubleTick read={seenByCustomer} />}
           </span>
 
           {message.starred && (

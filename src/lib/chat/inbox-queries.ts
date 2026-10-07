@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { mediaPreview, type MessageContentTypeDto } from "@/lib/message-preview";
+import { isTypingFresh } from "@/lib/chat/presence";
 import { prisma } from "@/lib/prisma";
 
 export type ConversationSummary = {
@@ -114,6 +115,10 @@ export type ConversationDetail = {
   archived: boolean;
   blocked: boolean;
   folderId: string | null;
+  /** The customer is typing right now (fresh heartbeat from their chat page). */
+  visitorTyping: boolean;
+  /** Last time the customer had the chat open — the seller's replies before it are "read". */
+  visitorLastSeenAt: string | null;
   botName: string;
   botSlug: string;
   messages: {
@@ -160,6 +165,8 @@ export async function getConversationMessagesForUser(userId: string, conversatio
       archived: true,
       blocked: true,
       folderId: true,
+      visitorTypingAt: true,
+      visitorLastSeenAt: true,
       bot: { select: { name: true, slug: true, userId: true } },
       messages: {
         orderBy: { createdAt: "asc" },
@@ -201,6 +208,8 @@ export async function getConversationMessagesForUser(userId: string, conversatio
     archived: conversation.archived,
     blocked: conversation.blocked,
     folderId: conversation.folderId,
+    visitorTyping: isTypingFresh(conversation.visitorTypingAt),
+    visitorLastSeenAt: conversation.visitorLastSeenAt?.toISOString() ?? null,
     botName: conversation.bot.name,
     botSlug: conversation.bot.slug,
     messages: conversation.messages.map((m) => ({

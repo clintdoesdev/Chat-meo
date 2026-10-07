@@ -58,6 +58,10 @@ self.addEventListener("push", (event) => {
         tag: payload.conversationId || "chatmeo-chat",
         // …but still buzzing/alerting for each new one, not silently replacing the old text.
         renotify: true,
+        // Stays on screen until the customer acts on it (where the OS allows), and buzzes — a
+        // reply they've been waiting for shouldn't slip by unnoticed.
+        requireInteraction: true,
+        vibrate: [200, 100, 200],
         timestamp: Date.now(),
         data: { url: payload.url },
       });

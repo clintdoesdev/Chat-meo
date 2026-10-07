@@ -39,6 +39,7 @@ self.addEventListener("push", (event) => {
         // still alerting for each one (renotify) so a second message isn't silently swallowed.
         tag: payload.conversationId || undefined,
         renotify: Boolean(payload.conversationId),
+        vibrate: [200, 100, 200],
         timestamp: Date.now(),
         data: { url: payload.url },
       });
