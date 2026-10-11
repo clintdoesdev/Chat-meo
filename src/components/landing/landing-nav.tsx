@@ -11,13 +11,22 @@ export function LandingNav() {
           <span className="-ml-[3px] mt-1 h-[7px] w-[7px] self-start rounded-full bg-orange" />
         </Link>
 
-        <Link
-          href="/signin"
-          data-fx
-          className="rounded-full border border-line-2 bg-card-2 px-[18px] py-[9px] text-[13px] font-semibold transition hover:border-orange-2/50"
-        >
-          Sign in
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/signin"
+            data-fx
+            className="rounded-full border border-line-2 bg-card-2 px-[18px] py-[9px] text-[13px] font-semibold transition hover:border-orange-2/50"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/signin?mode=up"
+            data-fx
+            className="rounded-full bg-grad-orange px-[18px] py-[9px] text-[13px] font-semibold text-white transition hover:brightness-110"
+          >
+            Sign up
+          </Link>
+        </div>
       </div>
     </nav>
   );

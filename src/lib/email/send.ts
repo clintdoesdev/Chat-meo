@@ -15,11 +15,11 @@ async function dispatch(
   to: string,
   template: { subject: string; html: string },
   attachments?: { filename: string; content: Buffer; contentType: string }[],
-): Promise<void> {
+): Promise<boolean> {
   const client = getResendClient();
   if (!client) {
     console.warn(`[email] RESEND_API_KEY not set — skipping send to ${to}: ${template.subject}`);
-    return;
+    return false;
   }
 
   const { error } = await client.emails.send({
@@ -32,7 +32,9 @@ async function dispatch(
 
   if (error) {
     console.error("[email] Resend send failed", error);
+    return false;
   }
+  return true;
 }
 
 export function sendVerificationEmail(to: string, code: string) {
