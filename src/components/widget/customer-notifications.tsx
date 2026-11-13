@@ -3,39 +3,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ensurePushSubscription,
+  friendlyPushError,
   isIos,
   isPushSupported,
   isStandalone,
   serviceWorkerUrl,
+  vapidPublicKey,
 } from "@/lib/push/client";
 
 /**
- * - `unsupported`: this browser can't do Web Push at all (or the server has no VAPID key).
+ * - `unavailable`: this Chatmeo server has no push keys configured, so there's nothing to turn on
+ *   — the chat simply works without notifications (no bell, no prompts).
+ * - `unsupported`: this browser can't do Web Push at all.
  * - `ios-install`: iPhone/iPad in a Safari tab — iOS only allows push for a home-screen app.
  * - `off`: supported, not turned on yet (permission never asked, or turned off in the chat).
  * - `blocked`: the customer (or their browser) denied permission — only their settings can undo it.
  * - `on`: subscribed and registered with the server.
  */
-export type NotifyState = "loading" | "unsupported" | "ios-install" | "off" | "blocked" | "on";
+export type NotifyState = "loading" | "unavailable" | "unsupported" | "ios-install" | "off" | "blocked" | "on";
 
 type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 const SW_PATH = "/c/sw.js";
-
-/** Browser push errors are written for developers ("AbortError: Registration failed - push service
- * error") — this says what a customer can actually do about each one. */
-function friendlyPushError(error: unknown): string {
-  const name = error instanceof DOMException ? error.name : "";
-  const message = error instanceof Error ? error.message : "";
-  if (name === "NotAllowedError" || /permission denied/i.test(message)) {
-    return "Your browser didn't allow notifications here. Private/incognito windows can't receive them — open this chat in a normal window and try again.";
-  }
-  if (name === "AbortError" || /push service/i.test(message)) {
-    return "Your browser's notification service didn't respond. Check your connection and tap Turn on again.";
-  }
-  if (name === "NotSupportedError") return "This browser doesn't support notifications.";
-  return message || "Couldn't turn on notifications. Please try again.";
-}
 
 async function postSubscription(body: object): Promise<void> {
   const response = await fetch("/api/chat/push", {
@@ -140,6 +129,12 @@ export function useCustomerNotifications({
   // Work out the current state, and silently re-sync an already-granted subscription.
   useEffect(() => {
     if (!enabled || !visitorId) return;
+    // No push keys on the server: not the customer's browser's fault, and nothing they can do
+    // about it — so don't ask them to (see NotificationGate, which would otherwise block the chat).
+    if (!vapidPublicKey()) {
+      setState("unavailable");
+      return;
+    }
     if (!isPushSupported()) {
       setState(isIos() && !isStandalone() ? "ios-install" : "unsupported");
       return;
@@ -196,7 +191,7 @@ export function useCustomerNotifications({
       const subscription = await ensurePushSubscription(registration);
       await postSubscription({ botPublicKey, visitorId, subscription, confirm: true });
     } catch (err) {
-      setError(friendlyPushError(err));
+      setError(friendlyPushError(err, "this chat"));
     } finally {
       setBusy(false);
     }
@@ -224,7 +219,7 @@ export function useCustomerNotifications({
       setState("on");
     } catch (err) {
       console.error("[push] enabling notifications failed", err);
-      setError(friendlyPushError(err));
+      setError(friendlyPushError(err, "this chat"));
     } finally {
       setBusy(false);
     }
@@ -274,7 +269,7 @@ export function useCustomerNotifications({
 
 function BellIcon({ off = false }: { off?: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       {off && <path d="M3 3l18 18" />}
@@ -295,7 +290,7 @@ export function NotifyBell({
   /** Notifications are on: tapping sends a test one, so the customer can see it works. */
   onTest: () => void;
 }) {
-  if (state === "loading" || state === "unsupported") return null;
+  if (state === "loading" || state === "unsupported" || state === "unavailable") return null;
   const on = state === "on";
   return (
     <button

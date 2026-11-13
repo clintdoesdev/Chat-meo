@@ -1,4 +1,4 @@
-// Browser-only helpers shared by the seller's push toggle (src/components/app/push-subscription.tsx)
+// Browser-only helpers shared by the seller's push settings (src/lib/push/use-seller-push.ts)
 // and the customer chat app (src/components/widget/customer-notifications.tsx).
 
 const SUBSCRIBE_TIMEOUT_MS = 20_000;
@@ -109,4 +109,22 @@ export async function ensurePushSubscription(registration: ServiceWorkerRegistra
 export function serviceWorkerUrl(path: string): string {
   const key = vapidPublicKey();
   return key ? `${path}?k=${encodeURIComponent(key)}` : path;
+}
+
+/**
+ * Browser push errors are written for developers ("AbortError: Registration failed - push service
+ * error") — this says what a person can actually do about each one. `place` is how to name where
+ * they are: "this chat" for a customer, "Chatmeo" for a seller in the dashboard.
+ */
+export function friendlyPushError(error: unknown, place: string): string {
+  const name = error instanceof DOMException ? error.name : "";
+  const message = error instanceof Error ? error.message : "";
+  if (name === "NotAllowedError" || /permission denied/i.test(message)) {
+    return `Your browser didn't allow notifications here. Private/incognito windows can't receive them — open ${place} in a normal window and try again.`;
+  }
+  if (name === "AbortError" || /push service/i.test(message)) {
+    return "Your browser's notification service didn't respond. Check your connection and try again.";
+  }
+  if (name === "NotSupportedError") return "This browser doesn't support notifications.";
+  return message || "Couldn't turn on notifications. Please try again.";
 }

@@ -45,10 +45,10 @@
   style.textContent =
     "#" + ROOT_ID + "{all:initial}" +
     "#" + ROOT_ID + " *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
-    "#" + ROOT_ID + " .cmeo-launcher{position:fixed;bottom:20px;" + position + ":20px;width:58px;height:58px;border-radius:50%;border:none;cursor:pointer;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#FF8A3C," + color + ");box-shadow:0 10px 30px -8px rgba(0,0,0,.5);transition:transform .15s ease}" +
+    "#" + ROOT_ID + " .cmeo-launcher{position:fixed;bottom:20px;" + position + ":20px;width:58px;height:58px;border-radius:50%;border:none;cursor:pointer;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:" + color + ";box-shadow:0 8px 24px -6px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.2);transition:transform .15s ease}" +
     "#" + ROOT_ID + " .cmeo-launcher:hover{transform:scale(1.05)}" +
     "#" + ROOT_ID + " .cmeo-launcher svg{width:28px;height:28px}" +
-    "#" + ROOT_ID + " .cmeo-frame-wrap{position:fixed;bottom:88px;" + position + ":20px;width:380px;height:600px;max-height:calc(100vh - 110px);border-radius:18px;overflow:hidden;box-shadow:0 24px 60px -12px rgba(0,0,0,.55);z-index:2147483000;opacity:0;transform:scale(.95);transform-origin:bottom " + position + ";pointer-events:none;transition:opacity .18s ease,transform .18s ease;display:none}" +
+    "#" + ROOT_ID + " .cmeo-frame-wrap{position:fixed;bottom:88px;" + position + ":20px;width:380px;height:600px;max-height:calc(100vh - 110px);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px -12px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.08);z-index:2147483000;opacity:0;transform:scale(.95);transform-origin:bottom " + position + ";pointer-events:none;transition:opacity .18s ease,transform .18s ease;display:none}" +
     "#" + ROOT_ID + " .cmeo-frame-wrap.cmeo-open{opacity:1;transform:scale(1);pointer-events:auto}" +
     "#" + ROOT_ID + " .cmeo-frame-wrap.cmeo-mobile{bottom:0;left:0;right:0;top:0;width:100%;height:100%;max-height:none;border-radius:0}" +
     "#" + ROOT_ID + " iframe{width:100%;height:100%;border:none;display:block}" +

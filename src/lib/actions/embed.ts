@@ -28,6 +28,7 @@ function newPublicKey(): string {
 }
 
 export type WidgetTheme = "DEFAULT" | "TELEGRAM";
+export type ChatAppearance = "AUTO" | "LIGHT" | "DARK";
 
 export type EmbedConfig = {
   name: string;
@@ -35,8 +36,10 @@ export type EmbedConfig = {
   publicKey: string;
   primaryColor: string;
   theme: WidgetTheme;
+  chatAppearance: ChatAppearance;
   welcomeMessage: string | null;
   widgetPosition: "BOTTOM_LEFT" | "BOTTOM_RIGHT";
+  status: "DRAFT" | "LIVE";
   allowedDomains: string[];
   testMode: boolean;
 };
@@ -55,8 +58,10 @@ export async function getEmbedConfig(botId: string): Promise<EmbedConfig | { err
       avatarUrl: true,
       primaryColor: true,
       theme: true,
+      chatAppearance: true,
       welcomeMessage: true,
       widgetPosition: true,
+      status: true,
       testMode: true,
       apiKeys: { orderBy: { createdAt: "asc" }, take: 1, select: { publicKey: true, allowedDomains: true } },
     },
@@ -76,8 +81,10 @@ export async function getEmbedConfig(botId: string): Promise<EmbedConfig | { err
     publicKey: apiKey.publicKey,
     primaryColor: full.primaryColor,
     theme: full.theme,
+    chatAppearance: full.chatAppearance,
     welcomeMessage: full.welcomeMessage,
     widgetPosition: full.widgetPosition,
+    status: full.status,
     allowedDomains: apiKey.allowedDomains,
     testMode: full.testMode,
   };
@@ -97,6 +104,7 @@ export async function updateWidgetSettings(
     avatarUrl?: string;
     primaryColor?: string;
     theme?: WidgetTheme;
+    chatAppearance?: ChatAppearance;
     welcomeMessage?: string;
     widgetPosition?: "BOTTOM_LEFT" | "BOTTOM_RIGHT";
   },
@@ -108,9 +116,15 @@ export async function updateWidgetSettings(
     return { error: "Color must be a hex value like #FF5C16." };
   }
 
-  const name = input.name?.trim();
+  const name = input.name?.trim().slice(0, 80);
   if (input.name !== undefined && !name) {
     return { error: "Name can't be empty." };
+  }
+  if (input.chatAppearance !== undefined && !["AUTO", "LIGHT", "DARK"].includes(input.chatAppearance)) {
+    return { error: "Unknown chat appearance." };
+  }
+  if (input.theme !== undefined && !["DEFAULT", "TELEGRAM"].includes(input.theme)) {
+    return { error: "Unknown chat style." };
   }
 
   const avatarUrl = input.avatarUrl?.trim();
@@ -130,6 +144,7 @@ export async function updateWidgetSettings(
       ...(input.avatarUrl !== undefined ? { avatarUrl: avatarUrl || null } : {}),
       ...(input.primaryColor !== undefined ? { primaryColor: input.primaryColor } : {}),
       ...(input.theme !== undefined ? { theme: input.theme } : {}),
+      ...(input.chatAppearance !== undefined ? { chatAppearance: input.chatAppearance } : {}),
       ...(input.welcomeMessage !== undefined ? { welcomeMessage: welcomeMessage || null } : {}),
       ...(input.widgetPosition !== undefined ? { widgetPosition: input.widgetPosition } : {}),
     },

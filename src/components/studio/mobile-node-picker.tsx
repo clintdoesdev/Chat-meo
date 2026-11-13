@@ -1,6 +1,6 @@
 "use client";
 
-import { ActionsCloseIcon, ActionsPlusIcon } from "@/components/icons";
+import { Plus, X } from "lucide-react";
 import { NodeInfoButton } from "@/components/studio/node-info-button";
 import { NODE_KIND_ICON } from "@/components/studio/node-icons";
 import { PALETTE_KINDS, type FlowNodeKind } from "@/lib/flow-types";
@@ -13,19 +13,11 @@ export function MobileAddNodeButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      data-fx-skip
       onClick={onClick}
       aria-label="Add node"
-      // bottom-20 (not bottom-4) below the 760px breakpoint — the site's own fixed mobile tab bar
-      // (top-bar.tsx, ~64px tall, z-[70]) sits on top of anything positioned at the canvas
-      // container's actual bottom edge otherwise, which left roughly half of this button covered
-      // and its taps swallowed by the tab bar underneath. Reverts to bottom-4 once that tab bar
-      // hides itself at min-[760px], well before this button hides at min-[1020px].
-      className="absolute bottom-20 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full
-        border border-orange-2/40 bg-grad-orange text-white shadow-[0_10px_30px_-10px_rgba(255,92,22,.7)]
-        transition active:scale-95 min-[760px]:bottom-4 min-[1020px]:hidden"
+      className="absolute bottom-4 right-4 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-ink shadow-pop transition active:scale-95 min-[1020px]:hidden"
     >
-      <ActionsPlusIcon size={20} />
+      <Plus size={20} />
     </button>
   );
 }
@@ -44,7 +36,7 @@ export function MobileNodePickerSheet({
       <div
         onClick={onClose}
         aria-hidden="true"
-        className={`fixed inset-0 z-[75] bg-black/50 transition-opacity duration-200 min-[1020px]:hidden ${
+        className={`fixed inset-0 z-[75] bg-overlay transition-opacity duration-200 min-[1020px]:hidden ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
@@ -52,22 +44,22 @@ export function MobileNodePickerSheet({
         role="dialog"
         aria-modal="true"
         aria-label="Add a node"
-        className={`fixed inset-x-0 bottom-0 z-[80] rounded-t-2xl border-t border-line bg-[#111] p-4
-          pb-[calc(env(safe-area-inset-bottom)+16px)] shadow-[0_-24px_60px_-24px_rgba(0,0,0,.8)]
-          transition-transform duration-300 ease-out min-[1020px]:hidden ${
-            open ? "translate-y-0" : "translate-y-full"
+        className={`fixed inset-x-0 bottom-0 z-[80] max-h-[80dvh] overflow-y-auto rounded-t-modal border-t border-line bg-surface p-4
+          pb-[calc(env(safe-area-inset-bottom)+16px)] min-[1020px]:hidden ${
+            open
+              ? "visible translate-y-0 shadow-pop [transition:transform_.3s_ease-out]"
+              : "invisible translate-y-full [transition:transform_.3s_ease-out,visibility_0s_.3s]"
           }`}
       >
         <div className="mb-3 flex items-center justify-between">
-          <span className="h-1 w-9 rounded-full bg-white/15" />
+          <span className="h-1 w-9 rounded-full bg-text/15" />
           <button
             type="button"
-            data-fx-skip
             onClick={onClose}
             aria-label="Close"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text"
+            className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-3 hover:text-text"
           >
-            <ActionsCloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
 
@@ -81,7 +73,6 @@ export function MobileNodePickerSheet({
                 key={meta.kind}
                 role="button"
                 tabIndex={0}
-                data-fx-skip
                 onClick={() => onSelect(meta.kind)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -89,11 +80,11 @@ export function MobileNodePickerSheet({
                     onSelect(meta.kind);
                   }
                 }}
-                className="flex cursor-pointer items-center gap-2.5 rounded-[14px] border border-line-2 bg-card-2 p-3.5 text-left transition active:scale-[0.97] hover:border-orange-2/50"
+                className="flex cursor-pointer items-center gap-2.5 rounded-control border border-line-strong bg-surface-2 p-3 text-left transition active:scale-[0.97] hover:border-accent/60"
               >
                 <span
                   className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[9px]"
-                  style={{ background: `${meta.color}26`, color: meta.color }}
+                  style={{ background: `color-mix(in srgb, ${meta.color} 16%, transparent)`, color: meta.color }}
                 >
                   <Icon size={15} />
                 </span>

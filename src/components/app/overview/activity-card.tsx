@@ -1,17 +1,20 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { Segmented } from "@/components/ui/segmented";
 
 const RANGES = [
-  { id: "7D", days: 7 },
-  { id: "30D", days: 30 },
-  { id: "90D", days: 90 },
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
 ] as const;
 
+type RangeValue = (typeof RANGES)[number]["value"];
+
 const WIDTH = 640;
-const HEIGHT = 170;
-const PAD_TOP = 18;
-const PAD_BOTTOM = 6;
+const HEIGHT = 190;
+const PAD_TOP = 16;
+const PAD_BOTTOM = 8;
 
 /** Catmull-Rom → cubic Bézier, so the line reads as a smooth trend rather than a zig-zag. */
 function smoothPath(points: [number, number][]): string {
@@ -33,44 +36,38 @@ function smoothPath(points: [number, number][]): string {
 }
 
 function dayLabel(daysAgo: number): string {
-  const date = new Date(Date.now() - daysAgo * 86_400_000);
   if (daysAgo === 0) return "Today";
   if (daysAgo === 1) return "Yesterday";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 /**
- * The Overview's headline card (the reference's "Portfolio balance"): conversations started in
- * the selected range as the big number, a smooth area chart of the daily counts, range tabs, and
- * a hover/touch tooltip pill with the exact day's figure.
+ * Conversations started per day over the chosen range: the total as the headline number, a
+ * smooth area chart of the daily counts, and a tooltip with the exact figure for the day under
+ * the pointer (or finger).
  */
 export function ActivityCard({
   daily90,
-  footer,
 }: {
   /** Conversations started per day, last 90 days, oldest first. */
   daily90: number[];
-  footer: { label: string; value: string }[];
 }) {
-  const [range, setRange] = useState<(typeof RANGES)[number]>(RANGES[1]);
+  const [range, setRange] = useState<RangeValue>("30");
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const days = Number(range);
 
-  const series = useMemo(() => daily90.slice(-range.days), [daily90, range]);
+  const series = useMemo(() => daily90.slice(-days), [daily90, days]);
   const total = series.reduce((sum, value) => sum + value, 0);
-  const previous = daily90.slice(-range.days * 2, -range.days).reduce((sum, value) => sum + value, 0);
-  const change = range.days * 2 <= daily90.length && previous > 0 ? Math.round(((total - previous) / previous) * 100) : null;
+  const previous = daily90.slice(-days * 2, -days).reduce((sum, value) => sum + value, 0);
+  const change = days * 2 <= daily90.length && previous > 0 ? Math.round(((total - previous) / previous) * 100) : null;
 
   const max = Math.max(1, ...series);
   const step = series.length > 1 ? WIDTH / (series.length - 1) : WIDTH;
-  const points: [number, number][] = series.map((value, index) => [
-    index * step,
-    PAD_TOP + (1 - value / max) * (HEIGHT - PAD_TOP - PAD_BOTTOM),
-  ]);
+  const points: [number, number][] = series.map((value, index) => [index * step, PAD_TOP + (1 - value / max) * (HEIGHT - PAD_TOP - PAD_BOTTOM)]);
   const line = smoothPath(points);
   const area = points.length ? `${line} L${WIDTH},${HEIGHT} L0,${HEIGHT} Z` : "";
-  const active = hover ?? series.length - 1;
-  const activePoint = points[active];
+  const activePoint = hover === null ? null : points[hover];
 
   function pick(clientX: number) {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -80,110 +77,98 @@ export function ActivityCard({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-[26px] border border-orange-2/15 bg-[linear-gradient(160deg,rgba(255,138,60,.14),rgba(255,92,22,.04)_55%,rgba(20,20,20,.6))] p-5 pb-4">
-      <div className="flex items-start justify-between gap-3">
+    <section className="rounded-card border border-line bg-surface p-5 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[30px] font-bold leading-none tracking-tight">{total.toLocaleString()}</span>
+          <h3 className="text-[13px] font-medium text-muted">Conversations started</h3>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-[28px] font-semibold leading-none tracking-tight tabular-nums">{total.toLocaleString()}</span>
             {change !== null && (
-              <span className={`text-[13px] font-semibold ${change >= 0 ? "text-ok" : "text-bad"}`}>
+              <span className={`text-[12.5px] font-medium ${change >= 0 ? "text-ok" : "text-bad"}`} title={`Compared with the ${days} days before`}>
                 {change >= 0 ? "+" : ""}
                 {change}%
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-[13px] text-muted">Conversations started · last {range.days} days</p>
         </div>
-        <div className="flex rounded-full bg-black/30 p-1">
-          {RANGES.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              data-fx-skip
-              onClick={() => {
-                setRange(option);
-                setHover(null);
-              }}
-              className={`rounded-full px-3 py-1 text-[12px] font-semibold transition ${
-                option.id === range.id ? "bg-orange text-[#140700]" : "text-muted hover:text-text"
-              }`}
-            >
-              {option.id}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Chart range"
+          size="sm"
+          value={range}
+          onChange={(value) => {
+            setRange(value);
+            setHover(null);
+          }}
+          options={RANGES.map((option) => ({ value: option.value, label: option.label }))}
+        />
       </div>
 
-      <div className="relative mt-4">
+      <div className="relative mt-5">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"
-          className="block h-[170px] w-full touch-none"
+          className="block h-[190px] w-full touch-none"
           onPointerMove={(event) => pick(event.clientX)}
           onPointerDown={(event) => pick(event.clientX)}
           onPointerLeave={() => setHover(null)}
           role="img"
-          aria-label={`Conversations per day, last ${range.days} days`}
+          aria-label={`Conversations started per day, last ${days} days. ${total} in total.`}
         >
           <defs>
             <linearGradient id="activity-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#ff5c16" stopOpacity="0.38" />
-              <stop offset="1" stopColor="#ff5c16" stopOpacity="0" />
+              <stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.28" />
+              <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" />
             </linearGradient>
           </defs>
-          {[0.25, 0.5, 0.75].map((fraction) => (
+          {[0, 0.5, 1].map((fraction) => (
             <line
               key={fraction}
               x1="0"
               x2={WIDTH}
               y1={PAD_TOP + fraction * (HEIGHT - PAD_TOP - PAD_BOTTOM)}
               y2={PAD_TOP + fraction * (HEIGHT - PAD_TOP - PAD_BOTTOM)}
-              stroke="rgba(255,255,255,.05)"
+              stroke="var(--color-line)"
+              strokeDasharray={fraction === 1 ? undefined : "3 5"}
               vectorEffect="non-scaling-stroke"
             />
           ))}
           <path d={area} fill="url(#activity-fill)" />
-          <path d={line} fill="none" stroke="#ff8a3c" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          <path d={line} fill="none" stroke="var(--color-accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           {activePoint && (
             <line
               x1={activePoint[0]}
               x2={activePoint[0]}
-              y1={activePoint[1]}
+              y1={PAD_TOP}
               y2={HEIGHT}
-              stroke="rgba(255,255,255,.35)"
-              strokeDasharray="3 4"
+              stroke="var(--color-line-strong)"
               vectorEffect="non-scaling-stroke"
             />
           )}
         </svg>
-        {activePoint && (
+        {activePoint && hover !== null && (
           <>
             <span
-              className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#1a0b00] bg-orange-2 shadow-[0_0_0_4px_rgba(255,138,60,.25)]"
-              style={{ left: `${(activePoint[0] / WIDTH) * 100}%`, top: `${(activePoint[1] / HEIGHT) * 170}px` }}
+              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-accent"
+              style={{ left: `${(activePoint[0] / WIDTH) * 100}%`, top: `${activePoint[1]}px` }}
             />
             <span
-              className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0a0a0a] px-3 py-1.5 text-[12px] font-semibold shadow-[0_8px_20px_-6px_rgba(0,0,0,.8)] ring-1 ring-line-2"
+              className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded-control border border-line-strong bg-surface-2 px-2.5 py-1.5 text-[12px] shadow-pop"
               style={{
-                left: `clamp(56px, ${(activePoint[0] / WIDTH) * 100}%, calc(100% - 56px))`,
-                top: `${Math.max(0, (activePoint[1] / HEIGHT) * 170 - 44)}px`,
+                left: `clamp(64px, ${(activePoint[0] / WIDTH) * 100}%, calc(100% - 64px))`,
+                top: `${Math.max(0, activePoint[1] - 46)}px`,
               }}
             >
-              {series[active].toLocaleString()} · {dayLabel(series.length - 1 - active)}
+              <span className="font-semibold tabular-nums">{series[hover].toLocaleString()}</span>
+              <span className="text-muted"> · {dayLabel(series.length - 1 - hover)}</span>
             </span>
           </>
         )}
+        <div className="mt-2 flex justify-between text-[11.5px] text-faint">
+          <span>{days} days ago</span>
+          <span>Today</span>
+        </div>
       </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-2 min-[520px]:grid-cols-4">
-        {footer.map((item) => (
-          <div key={item.label} className="rounded-2xl bg-black/25 px-3 py-2.5">
-            <div className="text-[11.5px] text-muted">{item.label}</div>
-            <div className="mt-0.5 text-[16px] font-bold">{item.value}</div>
-          </div>
-        ))}
-      </div>
-    </div>
+    </section>
   );
 }

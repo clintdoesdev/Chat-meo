@@ -1,11 +1,9 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, RotateCcw, SendHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ActionsCloseIcon, ActionsUndoIcon, CommsSendIcon } from "@/components/icons";
 import { formatMessage } from "@/components/format-message";
 import { MeoMark } from "@/components/meo-mark";
-import { LazyGlassIcon } from "@/components/three/lazy-glass-icon";
 import type { EngineState } from "@/engine/types";
 import type { FlowGraph } from "@/lib/flow-types";
 
@@ -159,7 +157,7 @@ export function TestDrawer({
       <div
         onClick={onClose}
         aria-hidden="true"
-        className={`fixed inset-0 z-[75] bg-black/50 transition-opacity duration-200 ${
+        className={`fixed inset-0 z-[75] bg-overlay transition-opacity duration-200 ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
@@ -167,33 +165,39 @@ export function TestDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Test bot"
-        className={`fixed inset-y-0 right-0 z-[80] flex w-full max-w-[380px] flex-col border-l border-line bg-[#111] pb-[env(safe-area-inset-bottom)] shadow-[-24px_0_60px_-24px_rgba(0,0,0,.8)] transition-transform duration-300 ease-out ${
-          open ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-y-0 right-0 z-[80] flex w-full max-w-[380px] flex-col border-l border-line bg-surface pb-[env(safe-area-inset-bottom)] ${
+          open
+            ? "visible translate-x-0 shadow-pop [transition:transform_.3s_ease-out]"
+            : "invisible translate-x-full [transition:transform_.3s_ease-out,visibility_0s_.3s]"
         }`}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <LazyGlassIcon icon="bubble" size={26} />
-            <h3 className="text-[13.5px] font-semibold">Test bot</h3>
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft">
+              <MeoMark size={16} />
+            </span>
+            <div>
+              <h3 className="text-[13.5px] font-semibold leading-tight">Test your flow</h3>
+              <p className="text-[11.5px] leading-tight text-faint">Runs the canvas as it is now</p>
+            </div>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
-              data-fx-skip
               onClick={handleRestart}
-              aria-label="Restart"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text"
+              aria-label="Restart the conversation"
+              title="Restart"
+              className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-3 hover:text-text"
             >
-              <ActionsUndoIcon size={14} />
+              <RotateCcw size={14} />
             </button>
             <button
               type="button"
-              data-fx-skip
               onClick={onClose}
               aria-label="Close"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text"
+              className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-3 hover:text-text"
             >
-              <ActionsCloseIcon size={16} />
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -206,15 +210,15 @@ export function TestDrawer({
                 className={`flex items-end gap-2 ${message.role === "user" ? "flex-row-reverse" : ""}`}
               >
                 {message.role === "bot" && (
-                  <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-card-2">
+                  <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-surface-2">
                     <MeoMark size={14} />
                   </span>
                 )}
                 <div
-                  className={`max-w-[76%] overflow-hidden rounded-2xl text-[13px] leading-relaxed ${
+                  className={`max-w-[76%] overflow-hidden rounded-card text-[13px] leading-relaxed ${
                     message.role === "user"
-                      ? "rounded-br-md bg-grad-orange text-white"
-                      : "rounded-bl-md bg-card-2 text-text"
+                      ? "rounded-br-md bg-accent text-accent-ink"
+                      : "rounded-bl-md bg-surface-2 text-text"
                   } ${message.contentType === "IMAGE" ? "" : "whitespace-pre-wrap break-words px-3.5 py-2.5"}`}
                 >
                   {message.contentType === "IMAGE" ? (
@@ -233,10 +237,10 @@ export function TestDrawer({
             ))}
             {sending && (
               <div className="flex items-end gap-2">
-                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-card-2">
+                <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-surface-2">
                   <MeoMark size={14} />
                 </span>
-                <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-card-2 px-3.5 py-3">
+                <div className="flex items-center gap-1 rounded-card rounded-bl-md bg-surface-2 px-3.5 py-3">
                   <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
                   <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
                   <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
@@ -249,7 +253,6 @@ export function TestDrawer({
         <div className="border-t border-line">
           <button
             type="button"
-            data-fx-skip
             onClick={() => setDebugOpen((v) => !v)}
             className="flex w-full items-center justify-between px-4 py-2.5 text-[12.5px] font-medium text-muted transition hover:text-text"
           >
@@ -257,7 +260,7 @@ export function TestDrawer({
             <ChevronDown size={14} className={`transition-transform ${debugOpen ? "rotate-180" : ""}`} />
           </button>
           {debugOpen && (
-            <div className="mx-4 mb-3 space-y-1.5 rounded-lg border border-line-2 bg-card-2 px-3 py-2.5 text-[12.5px]">
+            <div className="mx-4 mb-3 space-y-1.5 rounded-lg border border-line-strong bg-surface-2 px-3 py-2.5 text-[12.5px]">
               <p className="flex justify-between gap-3 truncate">
                 <span className="text-muted">Node</span>
                 <span className="truncate text-text/80">{engineState?.currentNodeId ?? "—"}</span>
@@ -275,7 +278,7 @@ export function TestDrawer({
                 </span>
               </p>
               {engineState?.lastError && (
-                <p className="flex justify-between gap-3 border-t border-line-2 pt-1.5">
+                <p className="flex justify-between gap-3 border-t border-line-strong pt-1.5">
                   <span className="flex-shrink-0 text-muted">Last error</span>
                   <span className="break-words text-right text-bad">{engineState.lastError}</span>
                 </p>
@@ -285,7 +288,7 @@ export function TestDrawer({
         </div>
 
         <div className="border-t border-line p-3.5">
-          <div className="flex items-center gap-2 rounded-[13px] border border-line-2 bg-card-2 px-3.5 py-3">
+          <div className="flex items-center gap-2 rounded-full border border-line-strong bg-surface-2 py-1.5 pl-4 pr-1.5 focus-within:border-accent">
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
@@ -294,17 +297,16 @@ export function TestDrawer({
               }}
               disabled={sending || ended}
               placeholder={ended ? "Conversation ended — tap Restart" : "Type a message…"}
-              className="w-full bg-transparent text-[12.5px] text-text placeholder:text-[#5C5C5C] focus:outline-none disabled:opacity-60"
+              className="w-full bg-transparent text-[16px] text-text placeholder:text-faint focus:outline-none disabled:opacity-60 min-[640px]:text-[13.5px]"
             />
             <button
               type="button"
-              data-fx-skip
               onClick={handleSend}
               disabled={sending || ended || !input.trim()}
               aria-label="Send"
-              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-grad-orange text-white transition disabled:opacity-40"
+              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition disabled:opacity-40"
             >
-              <CommsSendIcon size={13} />
+              <SendHorizontal size={15} />
             </button>
           </div>
         </div>

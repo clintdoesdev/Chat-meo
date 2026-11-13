@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { MeoMark } from "@/components/meo-mark";
+import { buttonClass } from "@/components/ui/button";
 import { StudioEditor } from "@/components/studio/studio-editor";
 import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
@@ -42,15 +43,14 @@ export default async function StudioBotPage({
   return (
     <ErrorBoundary
       label="Studio canvas"
-      wrapperClassName="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center"
-      retryButtonClassName="mt-2 rounded-full bg-grad-orange px-5 py-2 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_8px_24px_-8px_rgba(255,92,22,.6)]"
+      wrapperClassName="flex min-h-[60dvh] flex-col items-center justify-center gap-2 px-6 text-center"
+      retryButtonClassName={buttonClass({ variant: "primary", className: "mt-3" })}
       fallback={
         <>
           <MeoMark size={40} />
-          <h1 className="text-lg font-bold">Something went wrong</h1>
-          <p className="max-w-[36ch] text-sm text-muted">
-            The Studio hit a snag rendering this flow. Your saved changes are safe — try
-            refreshing.
+          <h1 className="mt-2 text-[17px] font-semibold">Something went wrong</h1>
+          <p className="max-w-[40ch] text-[14px] leading-relaxed text-muted">
+            The Studio hit a snag showing this flow. Your saved changes are safe — try again, or refresh the page.
           </p>
         </>
       }

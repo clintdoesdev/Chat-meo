@@ -6,7 +6,6 @@ import {
   newSignInTemplate,
   passwordResetTemplate,
   securityAlertTemplate,
-  supportReplyTemplate,
   twoFactorCodeTemplate,
   visitorReplyTemplate,
 } from "@/lib/email/templates";
@@ -63,11 +62,6 @@ export function sendNewSignInEmail(
 /** Reusable sender for security/account notices (password changed, 2FA toggled, etc). */
 export function sendSecurityAlertEmail(to: string, title: string, message: string) {
   return dispatch(to, securityAlertTemplate(title, message));
-}
-
-/** Reusable sender for customer-support replies — not wired to any UI/ticketing yet. */
-export function sendSupportReplyEmail(to: string, subject: string, message: string) {
-  return dispatch(to, supportReplyTemplate(subject, message));
 }
 
 /** Beta feedback widget → email-to-yourself, the lowest-setup option for now (no Feedback

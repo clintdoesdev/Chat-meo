@@ -1,7 +1,7 @@
 // Bump this when public/widget.js changes in a way embedders need immediately — it's the
 // cache-busting query param on an otherwise max-age=31536000-immutable static file (see
 // next.config.ts's headers() for /widget.js).
-export const WIDGET_SCRIPT_VERSION = "1";
+export const WIDGET_SCRIPT_VERSION = "2";
 
 export type WidgetPosition = "BOTTOM_LEFT" | "BOTTOM_RIGHT";
 

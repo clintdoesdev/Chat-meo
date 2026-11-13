@@ -1,16 +1,27 @@
 import { ErrorBoundary } from "@/components/error-boundary";
 import { WidgetChat } from "@/components/widget/widget-chat";
-import { lightenHex } from "@/lib/color";
+import { readableTextOn } from "@/lib/color";
 import type { PublicBot } from "@/lib/chat/public-bot";
 
-export function ChatErrorScreen({ message }: { message: string }) {
+const MEO_PATH =
+  "M32 6C17 6 6 16.4 6 30c0 7.8 3.8 14.5 9.9 18.9-.4 3.2-1.7 6.3-4.2 8.7-.7.7-.2 1.9.8 1.8 5.4-.5 10.2-2.6 13.8-5 1.8.3 3.7.5 5.7.5 15 0 26-10.4 26-23.9S47 6 32 6z";
+
+/** A greyed-out Meo, for "nothing to show here" screens. */
+function SleepyMeo() {
   return (
-    <div className="cm-app">
+    <svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true">
+      <path d={MEO_PATH} fill="currentColor" opacity="0.16" />
+      <circle cx="24" cy="30" r="4.4" fill="currentColor" opacity="0.5" />
+      <circle cx="40" cy="30" r="4.4" fill="currentColor" opacity="0.5" />
+    </svg>
+  );
+}
+
+export function ChatErrorScreen({ message, mode = "auto" }: { message: string; mode?: "auto" | "light" | "dark" }) {
+  return (
+    <div className="cm-app" data-cm-mode={mode}>
       <div className="cm-error-screen">
-        <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="24" cy="30" r="4.4" fill="#8f8f8f" />
-          <circle cx="40" cy="30" r="4.4" fill="#8f8f8f" />
-        </svg>
+        <SleepyMeo />
         <p>{message}</p>
       </div>
     </div>
@@ -33,19 +44,19 @@ export function ChatPage({
   visitorId: string | null;
   mode: "embed" | "app" | "preview";
 }) {
-  // The owner's preview works before the bot is published; real visitors need it live.
-  if (!bot.live && mode !== "preview") return <ChatErrorScreen message="This bot isn't live yet." />;
+  const appearance = bot.chatAppearance.toLowerCase() as "auto" | "light" | "dark";
 
-  const primary = bot.primaryColor;
-  const primary2 = lightenHex(primary, 0.22);
+  // The owner's preview works before the bot is published; real visitors need it live.
+  if (!bot.live && mode !== "preview") return <ChatErrorScreen message="This bot isn't live yet." mode={appearance} />;
 
   return (
     <div
       className={`cm-app${mode === "app" ? " cm-standalone" : ""}`}
       data-cm-theme={bot.theme.toLowerCase()}
+      data-cm-mode={appearance}
       style={{
-        ["--cm-primary" as string]: primary,
-        ["--cm-primary-2" as string]: primary2,
+        ["--cm-primary" as string]: bot.primaryColor,
+        ["--cm-on-primary" as string]: readableTextOn(bot.primaryColor),
       }}
     >
       <div className="cm-header">
@@ -54,23 +65,14 @@ export function ChatPage({
           <img src={bot.avatarUrl} alt="" className="cm-header-avatar" />
         ) : (
           <span className="cm-header-mark">
-            <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true">
-              <defs>
-                <linearGradient id="cm-mark-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="var(--cm-primary-2)" />
-                  <stop offset="1" stopColor="var(--cm-primary)" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M32 6C17 6 6 16.4 6 30c0 7.8 3.8 14.5 9.9 18.9-.4 3.2-1.7 6.3-4.2 8.7-.7.7-.2 1.9.8 1.8 5.4-.5 10.2-2.6 13.8-5 1.8.3 3.7.5 5.7.5 15 0 26-10.4 26-23.9S47 6 32 6z"
-                fill="url(#cm-mark-grad)"
-              />
-              <circle cx="24" cy="30" r="4.4" fill="#1a0b00" />
-              <circle cx="40" cy="30" r="4.4" fill="#1a0b00" />
+            <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+              <path d={MEO_PATH} fill="var(--cm-primary)" />
+              <circle cx="24" cy="30" r="4.4" fill="var(--cm-on-primary)" />
+              <circle cx="40" cy="30" r="4.4" fill="var(--cm-on-primary)" />
             </svg>
           </span>
         )}
-        <div>
+        <div className="cm-header-text">
           <div className="cm-header-name">{bot.name}</div>
           <div className="cm-header-status">
             <span className="cm-dot" aria-hidden="true" />
@@ -87,10 +89,7 @@ export function ChatPage({
         retryLabel="Refresh"
         fallback={
           <>
-            <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
-              <circle cx="24" cy="30" r="4.4" fill="#8f8f8f" />
-              <circle cx="40" cy="30" r="4.4" fill="#8f8f8f" />
-            </svg>
+            <SleepyMeo />
             <p>Something went wrong. Please refresh.</p>
           </>
         }

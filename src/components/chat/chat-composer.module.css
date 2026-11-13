@@ -1,21 +1,27 @@
-/* WhatsApp's message bar: a rounded pill (emoji · text · attach · camera) and a round accent
-   button that's a mic when the box is empty and a send arrow otherwise. Accent comes from
-   --chat-accent on any ancestor. */
+/* The message bar shared by the customer chat (widget + installable app) and the seller's Inbox:
+   a rounded field (emoji · text · attach · camera) and a round accent button that's a mic when
+   the box is empty and a send arrow otherwise.
+
+   Colours come from --chat-* custom properties on an ancestor — the Inbox sets them from the
+   dashboard theme (`.chat-vars` in globals.css), the customer chat from the bot's own colours
+   (`.cm-app` in widget.css). */
 
 .composer {
   flex-shrink: 0;
+  border-top: 1px solid var(--chat-line);
+  background: var(--chat-bg);
 }
 
 .row {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 6px 8px;
-  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  gap: 8px;
+  padding: 10px 12px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
 }
 
 .composerWithPicker .row {
-  padding-bottom: 8px;
+  padding-bottom: 10px;
 }
 
 .pill {
@@ -23,25 +29,34 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 26px;
-  background: #1d1d1d;
+  border: 1px solid var(--chat-line-strong);
+  border-radius: 22px;
+  background: var(--chat-surface);
   overflow: hidden;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.pill:focus-within {
+  border-color: var(--chat-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--chat-accent) 18%, transparent);
 }
 
 .pillRow {
   display: flex;
   align-items: flex-end;
-  min-height: 50px;
-  padding: 0 6px;
+  min-height: 42px;
+  padding: 0 4px;
 }
 
 .icon {
   flex-shrink: 0;
-  width: 40px;
-  height: 50px;
+  width: 36px;
+  height: 42px;
   border: none;
   background: transparent;
-  color: #9a9a9a;
+  color: var(--chat-muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -51,7 +66,7 @@
 
 .icon:hover,
 .iconActive {
-  color: #f2f2f2;
+  color: var(--chat-text);
 }
 
 .icon:disabled {
@@ -63,35 +78,47 @@
   flex: 1;
   min-width: 0;
   max-height: 140px;
-  padding: 14px 4px 13px;
+  padding: 10px 4px;
   border: none;
   outline: none;
   resize: none;
   background: transparent;
-  color: #f2f2f2;
+  color: var(--chat-text);
   font: inherit;
   font-size: 16px; /* 16px stops iOS zooming the page on focus */
   line-height: 1.4;
 }
 
+@media (min-width: 640px) and (hover: hover) {
+  .input {
+    font-size: 14.5px;
+    padding: 11px 4px;
+  }
+}
+
 .input::placeholder {
-  color: #8f8f8f;
+  color: var(--chat-muted);
 }
 
 .round {
   flex-shrink: 0;
-  width: 50px;
-  height: 50px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--chat-accent, #ff5c16);
-  color: #140700;
+  background: var(--chat-accent);
+  color: var(--chat-accent-ink);
   cursor: pointer;
-  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--chat-accent, #ff5c16) 70%, transparent);
-  transition: transform 0.12s;
+  transition:
+    transform 0.12s,
+    filter 0.15s;
+}
+
+.round:hover {
+  filter: brightness(1.08);
 }
 
 .round:active {
@@ -99,27 +126,29 @@
 }
 
 .round:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: default;
+  filter: none;
 }
 
-/* Recording state, inside the pill. */
+/* Recording state, inside the field. */
 .recording {
   flex: 1;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 50px;
+  min-height: 42px;
   padding: 0 4px;
-  color: #f2f2f2;
-  font-size: 15px;
+  color: var(--chat-text);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .recDot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #ff3b30;
+  background: var(--chat-bad);
   animation: rec-pulse 1s ease-in-out infinite;
 }
 
@@ -133,7 +162,7 @@
   margin-left: auto;
   padding-right: 10px;
   font-size: 13px;
-  color: #8f8f8f;
+  color: var(--chat-muted);
 }
 
 /* Attachment waiting to be sent (its caption is whatever's in the box). */
@@ -142,42 +171,42 @@
   align-items: center;
   gap: 10px;
   margin: 6px 6px 0;
-  padding: 8px 8px 8px 10px;
-  border-radius: 18px;
-  background: rgba(0, 0, 0, 0.3);
+  padding: 6px 6px 6px 8px;
+  border-radius: 16px;
+  background: var(--chat-surface-2);
 }
 
 .previewThumb {
-  width: 52px;
-  height: 52px;
+  width: 46px;
+  height: 46px;
   border-radius: 10px;
   object-fit: cover;
   flex-shrink: 0;
 }
 
 .previewFile {
-  width: 52px;
-  height: 52px;
+  width: 46px;
+  height: 46px;
   border-radius: 10px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--chat-accent, #ff5c16) 25%, #1d1d1d);
-  color: var(--chat-accent-2, #ff8a3c);
+  background: color-mix(in srgb, var(--chat-accent) 16%, transparent);
+  color: var(--chat-accent-text);
 }
 
 .previewText {
   flex: 1;
   min-width: 0;
   font-size: 13.5px;
-  color: #f2f2f2;
+  color: var(--chat-text);
 }
 
 .previewSub {
   display: block;
   font-size: 12px;
-  color: #8f8f8f;
+  color: var(--chat-muted);
 }
 
 .previewName {
@@ -185,14 +214,15 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 
 .error {
-  margin: 0 10px 4px;
-  padding: 6px 12px;
+  margin: 8px 12px 0;
+  padding: 7px 12px;
   border-radius: 10px;
-  background: #2a1010;
-  color: #ff8a8a;
+  background: color-mix(in srgb, var(--chat-bad) 13%, transparent);
+  color: var(--chat-bad);
   font-size: 12.5px;
 }
 

@@ -64,9 +64,9 @@ export function ConnectionNodePicker({
     <div
       ref={panelRef}
       style={{ top, left, width: PANEL_WIDTH, maxHeight: PANEL_MAX_HEIGHT }}
-      className="fixed z-[100] flex flex-col overflow-hidden rounded-2xl border border-line-2 bg-[#1c1c1c] shadow-[0_30px_60px_-16px_rgba(0,0,0,.9)]"
+      className="fixed z-[100] flex flex-col overflow-hidden rounded-card border border-line-strong bg-surface shadow-pop"
     >
-      <div className="border-b border-line-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-[.1em] text-muted">
+      <div className="border-b border-line-strong px-3 py-2 text-[11px] font-semibold uppercase tracking-[.1em] text-muted">
         Connect to…
       </div>
       <div className="max-h-[280px] overflow-y-auto p-1.5">
@@ -76,9 +76,8 @@ export function ConnectionNodePicker({
             <button
               key={meta.kind}
               type="button"
-              data-fx-skip
               onClick={() => onSelect(meta.kind)}
-              className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] font-medium text-text transition hover:bg-white/[.06]"
+              className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-[12.5px] font-medium text-text transition hover:bg-text/[.06]"
             >
               <span
                 className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[8px]"

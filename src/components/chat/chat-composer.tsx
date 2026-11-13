@@ -12,7 +12,7 @@ const ATTACH_ACCEPT =
 
 /**
  * The message bar shared by the customer chat (widget + installable app) and the seller's Inbox:
- * emoji picker, attach (photos, videos, documents, audio), camera, and voice notes, WhatsApp-style.
+ * emoji picker, attach (photos, videos, documents, audio), camera, and voice notes.
  * Controlled for its text (`value`/`onChange`) so the parent keeps owning drafts and sending.
  */
 export function ChatComposer({
@@ -140,7 +140,7 @@ export function ChatComposer({
                 <img src={pending.dataUri} alt="" className={styles.previewThumb} />
               ) : (
                 <span className={styles.previewFile}>
-                  <FileText size={22} />
+                  <FileText size={20} />
                 </span>
               )}
               <span className={styles.previewText}>
@@ -150,7 +150,7 @@ export function ChatComposer({
                 <span className={styles.previewSub}>Add a caption below, then send</span>
               </span>
               <button type="button" className={styles.icon} onClick={() => setPending(null)} aria-label="Remove attachment">
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
           )}
@@ -158,7 +158,7 @@ export function ChatComposer({
             {recorder.recording ? (
               <div className={styles.recording}>
                 <button type="button" className={styles.icon} onClick={recorder.cancel} aria-label="Discard voice note">
-                  <Trash2 size={21} />
+                  <Trash2 size={19} />
                 </button>
                 <span className={styles.recDot} aria-hidden="true" />
                 <span>{formatDuration(recorder.seconds)}</span>
@@ -177,7 +177,7 @@ export function ChatComposer({
                   aria-expanded={pickerOpen}
                   disabled={disabled}
                 >
-                  {pickerOpen ? <Keyboard size={23} /> : <Smile size={23} />}
+                  {pickerOpen ? <Keyboard size={20} /> : <Smile size={20} />}
                 </button>
                 <textarea
                   ref={inputRef}
@@ -204,7 +204,7 @@ export function ChatComposer({
                   aria-label="Attach a file"
                   disabled={disabled || preparing}
                 >
-                  <Paperclip size={21} className={preparing ? "animate-pulse" : undefined} />
+                  <Paperclip size={19} style={preparing ? { opacity: 0.5 } : undefined} />
                 </button>
                 {!hasText && !pending && (
                   <button
@@ -214,7 +214,7 @@ export function ChatComposer({
                     aria-label="Take a photo"
                     disabled={disabled || preparing}
                   >
-                    <Camera size={22} />
+                    <Camera size={20} />
                   </button>
                 )}
               </>
@@ -228,7 +228,7 @@ export function ChatComposer({
           disabled={disabled || busy || preparing || (showSend && !hasText && !pending && !recorder.recording)}
           aria-label={showSend ? "Send" : "Record a voice note"}
         >
-          {showSend ? <SendHorizontal size={22} /> : <Mic size={23} />}
+          {showSend ? <SendHorizontal size={19} /> : <Mic size={20} />}
         </button>
       </div>
       {pickerOpen && <EmojiPicker onPick={insertEmoji} />}

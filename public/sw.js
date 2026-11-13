@@ -1,5 +1,5 @@
 // Chatmeo's seller push service worker — handles incoming Web Push events and notification
-// clicks for the dashboard. Registered from src/components/app/push-subscription.tsx as
+// clicks for the dashboard. Registered from src/lib/push/use-seller-push.ts as
 // /sw.js?k=<VAPID public key> (the key lets it re-subscribe on its own — see
 // pushsubscriptionchange below). Payloads are JSON { title, body, url, conversationId? }, written
 // by src/lib/push/send.ts.

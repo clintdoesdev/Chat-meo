@@ -1,44 +1,42 @@
-.note {
+/* A voice message inside a bubble. Everything is drawn in the bubble's own text colour
+   (currentColor) at different strengths, so it reads on any bubble, in either theme. */
+
+.wrap {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 240px;
-  max-width: 300px;
-  padding: 6px 4px 14px 2px;
-}
-
-.avatar {
-  position: relative;
-  flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--chat-accent, #ff5c16);
-  color: #140700;
+  min-width: 220px;
+  max-width: 280px;
+  padding: 2px 0;
 }
 
 .play {
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border: none;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.75);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: inherit;
   cursor: pointer;
+  transition: background 0.15s;
+}
+
+.play:hover {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
 }
 
 .track {
   position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 28px;
+  height: 26px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -49,33 +47,18 @@
   flex: 1;
   min-width: 2px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.32);
+  background: currentColor;
+  opacity: 0.3;
 }
 
 .barPlayed {
-  background: rgba(255, 255, 255, 0.85);
-}
-
-.knob {
-  position: absolute;
-  top: 50%;
-  width: 13px;
-  height: 13px;
-  margin-left: -6px;
-  border-radius: 50%;
-  background: var(--chat-accent-2, #ff8a3c);
-  transform: translateY(-50%);
-  pointer-events: none;
+  opacity: 0.9;
 }
 
 .duration {
-  position: absolute;
-  left: 104px;
-  bottom: 2px;
+  display: block;
+  margin-top: 1px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.wrap {
-  position: relative;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
 }

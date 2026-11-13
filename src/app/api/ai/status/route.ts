@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
+import { auth } from "@/auth";
 import { resolveProviderConfig } from "@/lib/ai/providers";
 
 // Health can change between requests (a key gets added/rotated, the provider goes down) —
@@ -16,11 +17,14 @@ function describeError(error: unknown): string {
 
 /**
  * Reports which AI provider is currently active and whether it's actually reachable — never
- * echoes the API key itself, only whether one is configured. No auth: this is a low-sensitivity
- * operational check (provider name, model id, up/down), not account data, and the dashboard
- * status indicator needs to call it unauthenticated-fast on every page load.
+ * echoes the API key itself, only whether one is configured. Signed-in users only: the check
+ * makes a real (one-token) request to the provider, so it shouldn't be something anyone on the
+ * internet can trigger. Called on demand from Settings → Workspace, not on every page load.
  */
 export async function GET() {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { provider, model, apiKey } = resolveProviderConfig();
   const keyPresent = Boolean(apiKey);
 

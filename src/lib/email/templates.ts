@@ -151,19 +151,6 @@ export function securityAlertTemplate(title: string, message: string): { subject
   };
 }
 
-export function supportReplyTemplate(subject: string, message: string): { subject: string; html: string } {
-  const safeSubject = escapeHtml(subject);
-  return {
-    subject: safeSubject,
-    html: shell(
-      safeSubject,
-      `<p style="margin:0 0 4px 0;font-weight:600;font-size:16px;">${safeSubject}</p>
-       <div style="margin:0;color:${INK};white-space:pre-line;">${escapeHtml(message)}</div>
-       <p style="margin:16px 0 0 0;color:${MUTED};">— The Chatmeo team</p>`,
-    ),
-  };
-}
-
 export function betaFeedbackTemplate(
   fromEmail: string,
   message: string,

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Copy, CornerUpLeft, Download, FileText, RotateCcw, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Copy, CornerUpLeft, Download, FileText, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { VoiceNote } from "@/components/chat/voice-note";
@@ -138,24 +138,33 @@ function dayLabel(at: number): string {
   return date.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 }
 
-type LogItem = { kind: "day"; key: string; label: string } | { kind: "message"; message: ChatMessage; first: boolean };
+type LogItem =
+  | { kind: "day"; key: string; label: string }
+  | { kind: "message"; message: ChatMessage; first: boolean; last: boolean };
 
-/** Day pills plus "first of a run from this side" (which gets the bubble tail), WhatsApp-style. */
+/** Day labels, plus where each run of messages from one sender starts and ends — the first
+ * bubble of a run gets the sender's name, the last one the time, and the corners in between are
+ * squared off so the run reads as one block. */
 function buildLog(messages: ChatMessage[]): LogItem[] {
   const items: LogItem[] = [];
   let lastDay = "";
-  let lastSide: "us" | "them" | null = null;
+  let lastRole: Role | null = null;
+  let previous: Extract<LogItem, { kind: "message" }> | null = null;
   for (const message of messages) {
     const day = new Date(message.at).toDateString();
     if (day !== lastDay) {
       items.push({ kind: "day", key: `day-${message.id}`, label: dayLabel(message.at) });
       lastDay = day;
-      lastSide = null;
+      lastRole = null;
     }
-    const side = message.role === "user" ? "us" : "them";
-    items.push({ kind: "message", message, first: side !== lastSide });
-    lastSide = side;
+    const first = message.role !== lastRole;
+    if (first && previous) previous.last = true;
+    const item: Extract<LogItem, { kind: "message" }> = { kind: "message", message, first, last: false };
+    items.push(item);
+    previous = item;
+    lastRole = message.role;
   }
+  if (previous) previous.last = true;
   return items;
 }
 
@@ -776,6 +785,7 @@ export function WidgetChat({
     !gateDone &&
     !hasEmail &&
     notifications.state !== "loading" &&
+    notifications.state !== "unavailable" &&
     notifications.state !== "on";
 
   const lastIncomingAt = messages.reduce((latest, m) => (m.role !== "user" ? Math.max(latest, m.at) : latest), 0);
@@ -837,6 +847,7 @@ export function WidgetChat({
               key={item.message.key}
               message={item.message}
               first={item.first}
+              last={item.last}
               botName={botName}
               read={
                 item.message.role === "user" &&
@@ -851,11 +862,10 @@ export function WidgetChat({
           ),
         )}
         {(sending || agentTyping) && (
-          <div className="cm-row cm-first">
+          <div className="cm-row cm-first cm-last">
             <div className="cm-bubble-wrap">
-              <span className="cm-tail cm-tail-in" aria-hidden="true" />
-              <div className="cm-bubble cm-bot cm-typing-bubble" aria-label={`${botName} is typing`}>
-                {agentTyping && !sending && <span className="cm-sender">{botName} team</span>}
+              {agentTyping && !sending && <span className="cm-sender">{botName} team</span>}
+              <div className="cm-bubble cm-bot" aria-label={`${botName} is typing`}>
                 <span className="cm-typing">
                   <span />
                   <span />
@@ -1064,6 +1074,7 @@ const SWIPE_REPLY_PX = 64;
 function MessageBubble({
   message,
   first,
+  last,
   botName,
   read,
   onReply,
@@ -1072,7 +1083,9 @@ function MessageBubble({
   onRetry,
 }: {
   message: ChatMessage;
+  /** First / last bubble of a run from the same sender — see buildLog. */
   first: boolean;
+  last: boolean;
   botName: string;
   read: boolean;
   onReply: () => void;
@@ -1125,12 +1138,8 @@ function MessageBubble({
     setDx(0);
   }
 
-  const caption = message.caption ? (
-    <div className="cm-caption">
-      {formatMessage(message.caption, "cm-link")}
-      <span className="cm-meta-spacer" aria-hidden="true" />
-    </div>
-  ) : null;
+  const caption = message.caption ? <div className="cm-caption">{formatMessage(message.caption, "cm-link")}</div> : null;
+  const jumbo = (message.contentType ?? "TEXT") === "TEXT" && !message.replyTo && isEmojiOnly(message.content);
 
   let body: React.ReactNode;
   if (message.contentType === "IMAGE") {
@@ -1157,24 +1166,19 @@ function MessageBubble({
       <>
         <a className="cm-doc" href={message.content} download={message.fileName ?? "document"}>
           <span className="cm-doc-icon">
-            <FileText size={22} />
+            <FileText size={20} />
           </span>
           <span className="cm-doc-name">{message.fileName ?? "Document"}</span>
         </a>
-        {caption ?? <span className="cm-meta-spacer cm-meta-line" aria-hidden="true" />}
+        {caption}
       </>
     );
   } else {
-    body = (
-      <span className={isEmojiOnly(message.content) ? "cm-jumbo" : undefined}>
-        {formatMessage(message.content, "cm-link")}
-        <span className={`cm-meta-spacer${mine ? " cm-meta-spacer-ticks" : ""}`} aria-hidden="true" />
-      </span>
-    );
+    body = <span className={jumbo ? "cm-jumbo" : undefined}>{formatMessage(message.content, "cm-link")}</span>;
   }
 
   return (
-    <div className={`cm-row${mine ? " cm-user" : ""}${first ? " cm-first" : ""}`}>
+    <div className={`cm-row${mine ? " cm-user" : ""}${first ? " cm-first" : ""}${last ? " cm-last" : ""}`}>
       {dx > 0 && (
         <span className="cm-swipe-reply" style={{ opacity: Math.min(1, dx / SWIPE_REPLY_PX) }} aria-hidden="true">
           <CornerUpLeft size={16} />
@@ -1192,9 +1196,11 @@ function MessageBubble({
           onMenu();
         }}
       >
-        {first && <span className={`cm-tail ${mine ? "cm-tail-out" : "cm-tail-in"}`} aria-hidden="true" />}
-        <div className={`cm-bubble ${mine ? "cm-user" : "cm-bot"}${media ? " cm-bubble-image" : ""}${failed ? " is-failed" : ""}`}>
-          {message.role === "agent" && <span className="cm-sender">{botName} team</span>}
+        {first && message.role === "agent" && <span className="cm-sender">{botName} team</span>}
+        <div
+          className={`cm-bubble ${mine ? "cm-user" : "cm-bot"}${media ? " cm-bubble-image" : ""}${jumbo ? " cm-bubble-plain" : ""}${failed ? " is-failed" : ""}`}
+          title={clockTime(message.at)}
+        >
           {message.replyTo && (
             <div className="cm-quote cm-quote-in-bubble">
               <span className="cm-quote-who">{quoteAuthor(message.replyTo.role, botName)}</span>
@@ -1204,18 +1210,21 @@ function MessageBubble({
             </div>
           )}
           {body}
-          <span className="cm-meta">
-            {clockTime(message.at)}
-            {mine && !failed && <Ticks state={message.sendState} read={read} />}
-          </span>
         </div>
         <button type="button" className="cm-hover-menu" onClick={onMenu} aria-label="Message options">
-          ⌄
+          <ChevronDown size={15} />
         </button>
-        {failed && (
+        {failed ? (
           <button type="button" className="cm-failed" onClick={onRetry}>
             <RotateCcw size={13} /> Not sent · tap to retry
           </button>
+        ) : (
+          last && (
+            <span className="cm-meta">
+              {clockTime(message.at)}
+              {mine && <Ticks state={message.sendState} read={read} />}
+            </span>
+          )
         )}
       </div>
     </div>

@@ -73,3 +73,22 @@ export async function publishFlow(botId: string): Promise<{ error: string | null
     return { error: "Couldn't publish — please try again." };
   }
 }
+
+/** Takes a published bot offline again: its widget and chat link show "This bot isn't live yet"
+ * until it's published once more. Nothing is deleted — the flow, settings and past conversations
+ * all stay as they are. (A bot running in Python Bot mode stays reachable through that.) */
+export async function unpublishFlow(botId: string): Promise<{ error: string | null }> {
+  const session = await auth();
+  if (!session?.user) return { error: "Not signed in." };
+
+  try {
+    const result = await prisma.bot.updateMany({ where: { id: botId, userId: session.user.id }, data: { status: "DRAFT" } });
+    if (result.count === 0) return { error: "Bot not found." };
+    revalidatePath("/app");
+    revalidatePath("/app/studio");
+    return { error: null };
+  } catch (error) {
+    console.error("[actions/flow] unpublishFlow failed", error);
+    return { error: "Couldn't take the bot offline — please try again." };
+  }
+}

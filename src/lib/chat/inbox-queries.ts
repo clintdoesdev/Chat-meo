@@ -119,6 +119,8 @@ export type ConversationDetail = {
   visitorTyping: boolean;
   /** Last time the customer had the chat open — the seller's replies before it are "read". */
   visitorLastSeenAt: string | null;
+  /** The address the customer left so a reply can reach them by email, if they gave one. */
+  visitorEmail: string | null;
   botName: string;
   botSlug: string;
   messages: {
@@ -167,6 +169,7 @@ export async function getConversationMessagesForUser(userId: string, conversatio
       folderId: true,
       visitorTypingAt: true,
       visitorLastSeenAt: true,
+      visitorEmail: true,
       bot: { select: { name: true, slug: true, userId: true } },
       messages: {
         orderBy: { createdAt: "asc" },
@@ -210,6 +213,7 @@ export async function getConversationMessagesForUser(userId: string, conversatio
     folderId: conversation.folderId,
     visitorTyping: isTypingFresh(conversation.visitorTypingAt),
     visitorLastSeenAt: conversation.visitorLastSeenAt?.toISOString() ?? null,
+    visitorEmail: conversation.visitorEmail,
     botName: conversation.bot.name,
     botSlug: conversation.bot.slug,
     messages: conversation.messages.map((m) => ({

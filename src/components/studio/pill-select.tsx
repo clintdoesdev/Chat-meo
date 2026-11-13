@@ -6,7 +6,7 @@ export function PillSelect({ className, ...props }: SelectHTMLAttributes<HTMLSel
     <div className="relative">
       <select
         {...props}
-        className={`w-full appearance-none rounded-full border border-line-2 bg-card-2 py-2 pl-4 pr-9 text-[12.5px] font-semibold text-text transition focus:border-orange-2/60 focus:outline-none ${className ?? ""}`}
+        className={`w-full appearance-none rounded-full border border-line-strong bg-surface-2 py-2 pl-4 pr-9 text-[12.5px] font-semibold text-text transition focus:border-accent focus:outline-none ${className ?? ""}`}
       />
       <ChevronDown
         size={14}

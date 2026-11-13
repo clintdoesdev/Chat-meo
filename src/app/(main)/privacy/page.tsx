@@ -1,7 +1,7 @@
+import { Check, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ActionsCheckIcon, StatusWarningIcon } from "@/components/icons";
-import { LandingNav } from "@/components/landing/landing-nav";
+import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Chatmeo",
@@ -37,11 +37,11 @@ function Section({
 }) {
   return (
     <section id={id} className="scroll-mt-24 border-t border-line pt-9 first:border-t-0 first:pt-0">
-      <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[19px] font-extrabold tracking-[-0.01em]">
-        <span className="flex-shrink-0 text-[13px] font-bold text-orange-2">{num}</span>
+      <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[19px] font-semibold tracking-tight">
+        <span className="flex-shrink-0 font-mono text-[13px] font-medium text-accent-text">{num}</span>
         {title}
       </h2>
-      <div className="flex flex-col gap-3 text-[14.5px] leading-relaxed text-[#cfcfcf] [&_a]:text-orange-2 [&_a:hover]:underline [&_h3]:mt-2 [&_h3]:text-[14px] [&_h3]:font-bold [&_h3]:text-text [&_li]:mb-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:max-w-[68ch] [&_ul]:list-disc [&_ul]:pl-5">
+      <div className="flex flex-col gap-3 text-[14.5px] leading-relaxed text-text/85 [&_a]:text-accent-text [&_a:hover]:underline [&_h3]:mt-2 [&_h3]:text-[14px] [&_h3]:font-semibold [&_h3]:text-text [&_li]:mb-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:max-w-[68ch] [&_ul]:list-disc [&_ul]:pl-5">
         {children}
       </div>
     </section>
@@ -50,14 +50,14 @@ function Section({
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="overflow-x-auto rounded-[13px] border border-line-2">
+    <div className="overflow-x-auto rounded-control border border-line-strong">
       <table className="w-full border-collapse text-[13.5px]">
         <thead>
           <tr>
             {head.map((h) => (
               <th
                 key={h}
-                className="whitespace-nowrap border-b border-line-2 bg-card-2 px-3.5 py-2.5 text-left text-[11px] font-bold uppercase tracking-[.05em] text-muted"
+                className="whitespace-nowrap border-b border-line-strong bg-surface-2 px-3.5 py-2.5 text-left text-[12px] font-medium text-muted"
               >
                 {h}
               </th>
@@ -83,17 +83,17 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function PrivacyPolicyPage() {
   return (
     <div className="min-h-full">
-      <LandingNav />
+      <SiteHeader />
 
-      <div className="mx-auto max-w-[760px] px-[22px] py-14">
-        <div className="mb-8 flex items-center justify-between gap-3">
-          <span className="rounded-full border border-line-2 bg-card-2 px-3 py-1 text-[11.5px] font-semibold text-muted [font-variant-numeric:tabular-nums]">
-            Effective October 7, 2026 · v1.1
+      <div className="mx-auto max-w-[760px] px-4 py-12 min-[900px]:py-16">
+        <div className="mb-6">
+          <span className="rounded-full border border-line-strong bg-surface px-3 py-1 text-[12px] font-medium tabular-nums text-muted">
+            Effective November 12, 2026 · v1.2
           </span>
         </div>
 
-        <div className="mb-8 flex items-start gap-2.5 rounded-[14px] border border-orange-2/30 bg-orange/[.08] p-4 text-[13px] leading-relaxed">
-          <StatusWarningIcon size={15} className="mt-0.5 flex-shrink-0 text-orange-2" />
+        <div className="mb-8 flex items-start gap-2.5 rounded-card border border-warn/30 bg-warn-soft p-4 text-[13.5px] leading-relaxed">
+          <TriangleAlert size={16} className="mt-0.5 flex-shrink-0 text-warn" />
           <p>
             This policy has not yet been reviewed by outside legal counsel. It accurately
             describes what Chatmeo collects and who it&apos;s shared with, but shouldn&apos;t be
@@ -101,14 +101,14 @@ export default function PrivacyPolicyPage() {
           </p>
         </div>
 
-        <h1 className="mb-2.5 text-[32px] font-extrabold tracking-[-0.015em]">Privacy Policy</h1>
+        <h1 className="mb-2.5 text-[34px] font-semibold tracking-tight">Privacy Policy</h1>
         <p className="mb-9 max-w-[60ch] text-[15px] text-muted">
           How Chatmeo collects, uses, and protects information — for the businesses who build
           bots with us, and the people who chat with those bots.
         </p>
 
-        <div className="mb-9 rounded-[16px] border border-line bg-card p-5">
-          <h2 className="mb-3 text-[11.5px] font-bold uppercase tracking-[.06em] text-muted">In short</h2>
+        <div className="mb-9 rounded-card border border-line bg-surface p-5">
+          <h2 className="mb-3 text-[13px] font-semibold">In short</h2>
           <ul className="flex flex-col gap-2.5">
             {[
               "We store your account, bot configuration, and conversation history for as long as your account is active.",
@@ -117,20 +117,20 @@ export default function PrivacyPolicyPage() {
               "We don't sell personal information, to anyone, ever.",
             ].map((line) => (
               <li key={line} className="flex items-start gap-2.5 text-[14px] leading-relaxed">
-                <ActionsCheckIcon size={14} className="mt-0.5 flex-shrink-0 text-orange-2" />
+                <Check size={15} className="mt-0.5 flex-shrink-0 text-ok" />
                 {line}
               </li>
             ))}
           </ul>
         </div>
 
-        <nav className="mb-10 rounded-[16px] border border-line bg-card p-5">
-          <h2 className="mb-3 text-[11.5px] font-bold uppercase tracking-[.06em] text-muted">Contents</h2>
+        <nav className="mb-10 rounded-card border border-line bg-surface p-5">
+          <h2 className="mb-3 text-[13px] font-semibold">Contents</h2>
           <ol className="grid grid-cols-1 gap-x-6 gap-y-1.5 min-[560px]:grid-cols-2">
             {TOC.map((item, i) => (
               <li key={item.id}>
-                <a href={`#${item.id}`} className="text-[13.5px] text-[#cfcfcf] hover:text-orange-2">
-                  <span className="mr-1.5 text-muted [font-variant-numeric:tabular-nums]">
+                <a href={`#${item.id}`} className="text-[13.5px] text-text hover:text-accent-text">
+                  <span className="mr-1.5 font-mono text-[12px] text-faint">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   {item.label}
@@ -286,8 +286,9 @@ export default function PrivacyPolicyPage() {
                 inbox, until the account holder deletes it or closes their account.
               </li>
               <li>
-                Account holders can request deletion of their account and associated data by
-                contacting us <a href="#contact">below</a>.
+                Account holders can download their conversations and permanently delete their
+                account — with every bot, flow, and conversation in it — at any time from
+                Settings → Your data, or by contacting us <a href="#contact">below</a>.
               </li>
             </ul>
           </Section>
@@ -372,8 +373,8 @@ export default function PrivacyPolicyPage() {
         </div>
 
         <footer className="mt-14 flex items-center justify-between gap-4 border-t border-line pt-6 text-[12.5px] text-muted">
-          <Link href="/" className="font-semibold text-[#cfcfcf] hover:text-orange-2">
-            ← Back to chatmeo
+          <Link href="/" className="font-medium text-muted hover:text-text">
+            ← Back to Chatmeo
           </Link>
           <span>© 2026 Chatmeo.</span>
         </footer>

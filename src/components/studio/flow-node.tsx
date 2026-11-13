@@ -1,23 +1,21 @@
+import { TriangleAlert } from "lucide-react";
 import { Handle, Position, useNodeConnections, type NodeProps } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
-import { StatusWarningIcon } from "@/components/icons";
 import { NODE_KIND_ICON } from "@/components/studio/node-icons";
 import { useStudioNodeActions } from "@/components/studio/node-actions-context";
 import { useNodeIssue } from "@/components/studio/node-issues-context";
 import { NODE_KIND_META, type FlowNode, type FlowNodeData, type FlowNodeKind } from "@/lib/flow-types";
 
-const HANDLE_COLOR = "#FF5C16";
-const LOGIC_HANDLE_COLOR = "#B98CFF";
-const HANDLE_CLASS = "!h-[9px] !w-[9px] !border-2 !border-[#0C0C0C]";
+// Flow connections are drawn in the accent colour; the "attach a Logic node" handle gets its own.
+const HANDLE_COLOR = "var(--color-accent)";
+const LOGIC_HANDLE_COLOR = "#a78bfa";
+const HANDLE_CLASS = "!h-[10px] !w-[10px] !border-2 !border-surface";
 const LONG_PRESS_MS = 500;
 const MOVE_CANCEL_PX = 10;
-const WOBBLE_MS = 400;
-// A short tap that releases before the long-press timer fires just wobbles the node — on its
-// own that's an easy signal to miss. Two or more of those in quick succession means someone's
-// actually trying (and failing) to open the node, so that's the cue to spell it out.
-const RAPID_TAP_WINDOW_MS = 900;
-const RAPID_TAP_THRESHOLD = 2;
-const TAP_HINT_VISIBLE_MS = 1800;
+// A quick tap on a touch screen selects the node but doesn't open its settings (that's a
+// press-and-hold, so dragging the canvas around never pops a sheet open by accident) — this is
+// how long the "press and hold to edit" reminder stays up after such a tap.
+const TAP_HINT_VISIBLE_MS = 1600;
 
 function previewText(data: FlowNodeData, kind?: FlowNodeKind): string {
   switch (kind) {
@@ -70,12 +68,8 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
   const { openDetails } = useStudioNodeActions();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wobbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
   const firedRef = useRef(false);
-  const [wobbling, setWobbling] = useState(false);
-  const rapidTapCountRef = useRef(0);
-  const rapidTapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showTapHint, setShowTapHint] = useState(false);
 
@@ -86,25 +80,10 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
     }
   }
 
-  function triggerWobble() {
-    setWobbling(true);
-    if (wobbleTimerRef.current) clearTimeout(wobbleTimerRef.current);
-    wobbleTimerRef.current = setTimeout(() => setWobbling(false), WOBBLE_MS);
-  }
-
-  function registerRapidTap() {
-    rapidTapCountRef.current += 1;
-    if (rapidTapResetTimerRef.current) clearTimeout(rapidTapResetTimerRef.current);
-    rapidTapResetTimerRef.current = setTimeout(() => {
-      rapidTapCountRef.current = 0;
-    }, RAPID_TAP_WINDOW_MS);
-
-    if (rapidTapCountRef.current >= RAPID_TAP_THRESHOLD) {
-      rapidTapCountRef.current = 0;
-      setShowTapHint(true);
-      if (tapHintTimerRef.current) clearTimeout(tapHintTimerRef.current);
-      tapHintTimerRef.current = setTimeout(() => setShowTapHint(false), TAP_HINT_VISIBLE_MS);
-    }
+  function flashTapHint() {
+    setShowTapHint(true);
+    if (tapHintTimerRef.current) clearTimeout(tapHintTimerRef.current);
+    tapHintTimerRef.current = setTimeout(() => setShowTapHint(false), TAP_HINT_VISIBLE_MS);
   }
 
   // React Flow's own pointer handling on the node wrapper calls stopPropagation() on the
@@ -123,7 +102,7 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
     const node = rootRef.current;
     if (!node) return;
 
-    function endPress() {
+    function endPress(event: Event) {
       const wasPending = pressTimerRef.current !== null;
       clearPressTimer();
       pressStartRef.current = null;
@@ -132,10 +111,11 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
       window.removeEventListener("touchcancel", endPress, { capture: true });
       window.removeEventListener("mousemove", handleWindowMouseMove, { capture: true });
       window.removeEventListener("mouseup", endPress, { capture: true });
-      // A short tap that released before the long-press timer fired: just a wobble, no panel.
+      // Released before the long-press fired, without dragging: a plain click or tap. With a
+      // mouse that opens the node's settings; on a touch screen it only reminds how to.
       if (wasPending && !firedRef.current) {
-        triggerWobble();
-        registerRapidTap();
+        if (event.type === "mouseup") openDetails(id);
+        else if (event.type === "touchend") flashTapHint();
       }
     }
 
@@ -186,8 +166,6 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
 
     return () => {
       clearPressTimer();
-      if (wobbleTimerRef.current) clearTimeout(wobbleTimerRef.current);
-      if (rapidTapResetTimerRef.current) clearTimeout(rapidTapResetTimerRef.current);
       if (tapHintTimerRef.current) clearTimeout(tapHintTimerRef.current);
       node.removeEventListener("touchstart", handleTouchStart, { capture: true });
       node.removeEventListener("mousedown", handleMouseDown, { capture: true });
@@ -203,15 +181,9 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
   return (
     <div
       ref={rootRef}
-      className={`relative w-[196px] rounded-[18px] border bg-[#161616] p-3.5 text-[12px] shadow-[0_16px_40px_-18px_rgba(0,0,0,.9)] ${
-        wobbling ? "node-wobble" : ""
+      className={`relative w-[200px] rounded-card border bg-surface p-3 text-[12px] shadow-card transition-[border-color,box-shadow] ${
+        selected ? "border-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)]" : "border-line-strong"
       }`}
-      style={{
-        borderColor: selected ? "#FF8A3C" : "rgba(255,255,255,.12)",
-        boxShadow: selected
-          ? "0 0 0 3px rgba(255,110,40,.18), 0 16px 40px -18px rgba(0,0,0,.9)"
-          : undefined,
-      }}
       onContextMenu={(event: React.MouseEvent) => {
         event.preventDefault();
         openDetails(id);
@@ -221,108 +193,69 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
         <span
           title={issue}
           aria-label={`Needs attention: ${issue}`}
-          className="absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#161616] bg-orange-2 text-[#1A1108] shadow-[0_2px_6px_rgba(0,0,0,.5)]"
+          className="absolute -right-2 -top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-warn text-[#1a1100]"
         >
-          <StatusWarningIcon size={11} />
+          <TriangleAlert size={11} strokeWidth={2.5} />
         </span>
       )}
 
       {showTapHint && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 z-20 w-max max-w-[160px] -translate-x-1/2 rounded-[10px] border border-line-2 bg-[#1c1c1c] px-2.5 py-1.5 text-center text-[10.5px] font-medium leading-snug text-text shadow-[0_12px_30px_-10px_rgba(0,0,0,.9)]"
+          className="pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 z-20 w-max max-w-[180px] -translate-x-1/2 rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-center text-[11.5px] font-medium leading-snug text-text shadow-pop"
         >
-          Long-press (or right-click) to edit
+          Press and hold to edit
         </div>
       )}
 
-      {type !== "start" && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          className={HANDLE_CLASS}
-          style={{ background: HANDLE_COLOR }}
-        />
-      )}
+      {type !== "start" && <Handle type="target" position={Position.Left} className={HANDLE_CLASS} style={{ background: HANDLE_COLOR }} />}
 
-      <div className="mb-1.5 flex items-center gap-2 text-[13px] font-bold">
+      <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold">
         <span
-          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[10px] ring-1 ring-white/10"
-          style={{
-            background: `${color}26`,
-            color,
-            boxShadow: canAttachLogic ? `0 0 8px 1px ${color}55` : undefined,
-          }}
+          className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[8px]"
+          style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}
         >
-          <Icon size={14} />
+          <Icon size={15} />
         </span>
         <span className="truncate">{data.label || meta?.label}</span>
       </div>
 
       {hasBranchHandles ? (
-        <div className="mt-1.5 flex flex-col gap-1.5">
-          {branchItems.length === 0 && (
-            <p className="text-[11px] text-muted">{type === "logic" ? "No rules set" : "No branches set"}</p>
-          )}
+        <div className="mt-2 flex flex-col gap-1.5">
+          {branchItems.length === 0 && <p className="text-[11.5px] text-faint">{type === "logic" ? "No rules set" : "No branches set"}</p>}
           {branchItems.map((item) => (
-            <div
-              key={item.id}
-              className="relative flex items-center justify-between gap-2 rounded-[8px] bg-white/[.04] py-1 pl-2 pr-3 text-[11px]"
-            >
+            <div key={item.id} className="relative flex items-center justify-between gap-2 rounded-[7px] bg-surface-2 py-1 pl-2 pr-3 text-[11.5px] ring-1 ring-inset ring-line">
               <span className="truncate text-muted">{item.label}</span>
               <Handle
                 type="source"
                 position={Position.Right}
                 id={item.id}
-                className={`${HANDLE_CLASS} !right-[-17px] !top-1/2 !-translate-y-1/2`}
+                className={`${HANDLE_CLASS} !right-[-18px] !top-1/2 !-translate-y-1/2`}
                 style={{ background: type === "logic" ? LOGIC_HANDLE_COLOR : HANDLE_COLOR, position: "absolute" }}
               />
             </div>
           ))}
         </div>
       ) : (
-        <p className="line-clamp-2 text-[11px] text-muted">{previewText(data, type)}</p>
+        <p className="line-clamp-2 text-[11.5px] leading-snug text-muted">{previewText(data, type)}</p>
       )}
 
       {canAttachLogic && (
-        <div
-          className="mt-1.5 flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[10.5px] font-medium"
-          style={{
-            background: hasLogicAttached ? "rgba(185,140,255,.14)" : "rgba(255,255,255,.04)",
-            color: hasLogicAttached ? LOGIC_HANDLE_COLOR : undefined,
-          }}
-        >
-          <span
-            className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
-            style={{ background: hasLogicAttached ? LOGIC_HANDLE_COLOR : "rgba(255,255,255,.25)" }}
-          />
-          <span className={hasLogicAttached ? "" : "text-muted"}>
-            {hasLogicAttached ? "Logic attached" : "Drag bottom dot to attach Logic"}
-          </span>
-        </div>
+        <NodeTag color={hasLogicAttached ? LOGIC_HANDLE_COLOR : undefined}>
+          {hasLogicAttached ? "Logic attached" : "Drag the bottom dot to attach Logic"}
+        </NodeTag>
       )}
 
       {type === "ai" && data.maxReplies && (
-        <div className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-white/[.04] px-2 py-1 text-[10.5px] font-medium text-muted">
-          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: "rgba(255,255,255,.25)" }} />
-          Max {data.maxReplies} {data.maxReplies === 1 ? "send" : "sends"} before handoff
-        </div>
+        <NodeTag>
+          Hands off after {data.maxReplies} {data.maxReplies === 1 ? "reply" : "replies"}
+        </NodeTag>
       )}
 
-      {type === "reply" && data.delaySeconds ? (
-        <div className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-white/[.04] px-2 py-1 text-[10.5px] font-medium text-muted">
-          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: "rgba(255,255,255,.25)" }} />
-          {data.delaySeconds}s delay before sending
-        </div>
-      ) : null}
+      {type === "reply" && data.delaySeconds ? <NodeTag>Waits {data.delaySeconds}s before sending</NodeTag> : null}
 
       {type !== "handoff" && type !== "silentHandoff" && !hasBranchHandles && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className={HANDLE_CLASS}
-          style={{ background: HANDLE_COLOR }}
-        />
+        <Handle type="source" position={Position.Right} className={HANDLE_CLASS} style={{ background: HANDLE_COLOR }} />
       )}
 
       {canAttachLogic && (
@@ -334,6 +267,19 @@ export function FlowNodeView({ id, data, selected, type }: NodeProps<FlowNode>) 
           style={{ background: LOGIC_HANDLE_COLOR }}
         />
       )}
+    </div>
+  );
+}
+
+/** A one-line footnote on a node ("Logic attached", "Waits 5s before sending"). */
+function NodeTag({ children, color }: { children: React.ReactNode; color?: string }) {
+  return (
+    <div
+      className="mt-1.5 flex items-center gap-1.5 rounded-[7px] px-2 py-1 text-[11px] font-medium"
+      style={color ? { background: `color-mix(in srgb, ${color} 16%, transparent)`, color } : undefined}
+    >
+      <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${color ? "bg-current" : "bg-faint"}`} />
+      <span className={color ? "" : "text-muted"}>{children}</span>
     </div>
   );
 }

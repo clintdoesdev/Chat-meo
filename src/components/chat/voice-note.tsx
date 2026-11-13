@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDuration } from "./use-voice-recorder";
 import styles from "./voice-note.module.css";
@@ -19,8 +19,7 @@ function waveform(seed: string): number[] {
   });
 }
 
-/** WhatsApp-style voice message: mic avatar, play/pause, a waveform you can tap to seek, and the
- * length underneath. */
+/** A voice message: play/pause, a waveform you can tap to seek, and the length underneath. */
 export function VoiceNote({ src }: { src: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -83,13 +82,10 @@ export function VoiceNote({ src }: { src: string }) {
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.note}>
-        <span className={styles.avatar} aria-hidden="true">
-          <Mic size={22} strokeWidth={2.4} />
-        </span>
-        <button type="button" className={styles.play} onClick={toggle} aria-label={playing ? "Pause" : "Play voice message"}>
-          {playing ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
-        </button>
+      <button type="button" className={styles.play} onClick={toggle} aria-label={playing ? "Pause" : "Play voice message"}>
+        {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" style={{ marginLeft: 2 }} />}
+      </button>
+      <div className={styles.body}>
         <div className={styles.track} onClick={seek} role="slider" aria-label="Seek" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
           {bars.map((height, index) => (
             <span
@@ -98,10 +94,9 @@ export function VoiceNote({ src }: { src: string }) {
               style={{ height: `${Math.round(height * 100)}%` }}
             />
           ))}
-          <span className={styles.knob} style={{ left: `${progress * 100}%` }} />
         </div>
+        <span className={styles.duration}>{formatDuration(playing || current > 0 ? current : duration)}</span>
       </div>
-      <span className={styles.duration}>{formatDuration(playing || current > 0 ? current : duration)}</span>
       <audio ref={audioRef} src={src} preload="metadata" />
     </div>
   );

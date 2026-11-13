@@ -1,5 +1,5 @@
-import { LoadingMeo } from "@/components/loading-meo";
+import { PageLoading } from "@/components/page-loading";
 
 export default function Loading() {
-  return <LoadingMeo />;
+  return <PageLoading />;
 }

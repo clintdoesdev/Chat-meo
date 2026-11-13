@@ -1,8 +1,8 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionsSearchIcon } from "@/components/icons";
 import type { ProviderId } from "@/lib/ai/providers";
 
 const PANEL_WIDTH = 280;
@@ -128,12 +128,11 @@ export function ModelPicker({
         id={id}
         ref={triggerRef}
         type="button"
-        data-fx-skip
         onClick={() => (open ? setOpen(false) : openPicker())}
-        className="flex w-full items-center justify-between gap-2 rounded-[13px] border border-line-2 bg-card-2 px-3 py-2.5 text-left text-[12px] text-text transition focus:border-orange-2/60 focus:outline-none"
+        className="flex w-full items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-2 px-3 py-2.5 text-left text-[12px] text-text transition focus:border-accent focus:outline-none"
       >
         <span className="truncate font-mono">{value || "Select a model…"}</span>
-        <ActionsSearchIcon size={13} className="flex-shrink-0 text-muted" />
+        <Search size={13} className="flex-shrink-0 text-muted" />
       </button>
 
       {open &&
@@ -142,16 +141,16 @@ export function ModelPicker({
           <div
             ref={panelRef}
             style={{ top: coords.top, left: coords.left, width: PANEL_WIDTH }}
-            className="fixed z-[100] flex flex-col overflow-hidden rounded-2xl border border-line-2 bg-[#1c1c1c] shadow-[0_30px_60px_-16px_rgba(0,0,0,.9)]"
+            className="fixed z-[100] flex flex-col overflow-hidden rounded-card border border-line-strong bg-surface shadow-pop"
           >
-            <div className="border-b border-line-2 p-2">
+            <div className="border-b border-line-strong p-2">
               <input
                 ref={searchRef}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search models…"
                 spellCheck={false}
-                className="w-full rounded-[10px] border border-line-2 bg-card-2 px-2.5 py-2 font-mono text-[12px] text-text placeholder:text-[#5C5C5C] focus:border-orange-2/60 focus:outline-none"
+                className="w-full rounded-control border border-line-strong bg-surface-2 px-2.5 py-2 font-mono text-[12px] text-text placeholder:text-faint focus:border-accent focus:outline-none"
               />
             </div>
             <div className="max-h-[210px] overflow-y-auto p-1.5">
@@ -167,10 +166,10 @@ export function ModelPicker({
                     key={model.id}
                     type="button"
                     onClick={() => commit(model.id)}
-                    className={`block w-full truncate rounded-[10px] px-2.5 py-2 text-left text-[12px] transition ${
+                    className={`block w-full truncate rounded-control px-2.5 py-2 text-left text-[12px] transition ${
                       model.id === value
-                        ? "bg-orange/10 text-text"
-                        : "text-muted hover:bg-white/[.06] hover:text-text"
+                        ? "bg-accent-soft text-text"
+                        : "text-muted hover:bg-text/[.06] hover:text-text"
                     }`}
                   >
                     <span className="font-mono">{model.id}</span>
@@ -181,7 +180,7 @@ export function ModelPicker({
                 <button
                   type="button"
                   onClick={() => commit(trimmedQuery)}
-                  className="block w-full truncate rounded-[10px] px-2.5 py-2 text-left text-[12px] text-muted transition hover:bg-white/[.06] hover:text-text"
+                  className="block w-full truncate rounded-control px-2.5 py-2 text-left text-[12px] text-muted transition hover:bg-text/[.06] hover:text-text"
                 >
                   Use &ldquo;<span className="font-mono">{trimmedQuery}</span>&rdquo;
                 </button>

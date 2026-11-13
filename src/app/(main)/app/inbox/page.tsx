@@ -1,15 +1,14 @@
+import { Inbox } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { InboxView } from "@/components/app/inbox-view";
+import { CreateBotButton } from "@/components/app/create-bot-modal";
+import { InboxView } from "@/components/app/inbox/inbox-view";
+import { EmptyState } from "@/components/ui/empty-state";
 import { listConversations, listFolders } from "@/lib/actions/inbox";
 import { prisma } from "@/lib/prisma";
-import { LazyGlassIcon } from "@/components/three/lazy-glass-icon";
 
-export const metadata: Metadata = {
-  title: "Inbox — Chatmeo",
-};
+export const metadata: Metadata = { title: "Inbox — Chatmeo" };
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { c: initialConversationId } = await searchParams;
@@ -20,18 +19,13 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   if (botCount === 0) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <LazyGlassIcon icon="bubble" size={64} />
-        <h1 className="text-lg font-bold">No bots yet</h1>
-        <p className="max-w-[36ch] text-sm text-muted">
-          Conversations will show up here once visitors start chatting with a bot you&apos;ve created.
-        </p>
-        <Link
-          href="/app"
-          className="mt-2 rounded-full bg-grad-orange px-5 py-2 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_8px_24px_-8px_rgba(255,92,22,.6)]"
-        >
-          Go to Overview
-        </Link>
+      <div className="flex min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] items-center justify-center">
+        <EmptyState
+          icon={<Inbox size={20} />}
+          title="Nothing here yet"
+          description="Conversations show up here once customers start chatting with a bot. Create your first one to get going."
+          action={<CreateBotButton />}
+        />
       </div>
     );
   }

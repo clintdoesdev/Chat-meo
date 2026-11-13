@@ -4,22 +4,27 @@ export function isValidHexColor(value: string): boolean {
   return HEX_RE.test(value);
 }
 
-/** Lightens a hex color toward white by `amount` (0-1) — used to derive the widget's gradient
- * highlight shade from a single owner-picked primaryColor. Falls back to the input unchanged
- * for anything that isn't a clean 6-digit hex, so a bad value degrades to "flat color" instead
- * of throwing. */
-export function lightenHex(hex: string, amount: number): string {
+/**
+ * The text colour that reads best on a solid fill of `hex`: near-black on light colours, white on
+ * dark ones — by WCAG relative luminance, picking whichever of the two has the higher contrast.
+ * Used for the customer's own chat bubbles and the buttons, which are filled with the bot owner's
+ * accent colour (anything from pale yellow to navy). Falls back to white for a bad value.
+ */
+export function readableTextOn(hex: string): string {
   const match = HEX_RE.exec(hex);
-  if (!match) return hex;
+  if (!match) return "#ffffff";
 
   const num = parseInt(match[1], 16);
-  const r = (num >> 16) & 0xff;
-  const g = (num >> 8) & 0xff;
-  const b = num & 0xff;
+  const linear = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * linear((num >> 16) & 0xff) + 0.7152 * linear((num >> 8) & 0xff) + 0.0722 * linear(num & 0xff);
 
-  const mix = (channel: number) => Math.round(channel + (255 - channel) * amount);
-
-  return `#${[mix(r), mix(g), mix(b)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+  const INK_LUMINANCE = 0.006; // #140a05
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  const contrastWithInk = (luminance + 0.05) / (INK_LUMINANCE + 0.05);
+  return contrastWithInk >= contrastWithWhite ? "#140a05" : "#ffffff";
 }
 
 export type Hsv = { h: number; s: number; v: number };

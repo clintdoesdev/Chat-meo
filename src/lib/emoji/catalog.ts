@@ -1,4 +1,4 @@
-// The emoji picker's catalog, by WhatsApp's categories. Every entry has a matching image in
+// The emoji picker's catalog, in the familiar messaging-app categories. Every entry has a matching image in
 // public/emoji/ (checked by catalog.test.ts). Space-separated so it stays compact and readable.
 
 export type EmojiCategory = { id: string; label: string; icon: string; emojis: string[] };

@@ -37,13 +37,13 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
 
   useEffect(() => {
     if (!open) return;
-    function handleClick(event: MouseEvent) {
+    function handleClick(event: PointerEvent) {
       const target = event.target as Node;
       if (swatchRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       setOpen(false);
     }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("pointerdown", handleClick);
+    return () => document.removeEventListener("pointerdown", handleClick);
   }, [open]);
 
   function openPicker() {
@@ -131,10 +131,9 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
       <button
         ref={swatchRef}
         type="button"
-        data-fx-skip
         aria-label="Pick a color"
         onClick={() => (open ? setOpen(false) : openPicker())}
-        className="h-9 w-9 flex-shrink-0 cursor-pointer rounded-lg border border-line-2 shadow-[inset_0_0_0_2px_rgba(0,0,0,.25)]"
+        className="h-10 w-10 flex-shrink-0 rounded-control border border-line-strong shadow-[inset_0_0_0_2px_rgba(0,0,0,.18)]"
         style={{ background: value }}
       />
       {open &&
@@ -143,7 +142,7 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
           <div
             ref={panelRef}
             style={{ top: coords.top, left: coords.left, width: PANEL_WIDTH }}
-            className="fixed z-[100] flex flex-col gap-3 rounded-2xl border border-line-2 bg-[#1c1c1c] p-3.5 shadow-[0_30px_60px_-16px_rgba(0,0,0,.9)]"
+            className="fixed z-[130] flex animate-pop-in flex-col gap-3 rounded-card border border-line-strong bg-surface p-3.5 shadow-pop"
           >
             <div
               ref={squareRef}
@@ -181,14 +180,14 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (hex
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="h-8 w-8 flex-shrink-0 rounded-lg border border-line-2"
+                className="h-8 w-8 flex-shrink-0 rounded-control border border-line-strong"
                 style={{ background: currentHex }}
               />
               <input
                 value={hexInput}
                 onChange={(event) => handleHexSubmit(event.target.value)}
                 spellCheck={false}
-                className="w-full rounded-[10px] border border-line-2 bg-card-2 px-2.5 py-2 font-mono text-[12.5px] text-text focus:border-orange-2/60 focus:outline-none"
+                className="h-8 w-full rounded-control border border-line-strong bg-surface-2 px-2.5 font-mono text-[12.5px] text-text focus:border-accent focus:outline-none"
               />
             </div>
           </div>,

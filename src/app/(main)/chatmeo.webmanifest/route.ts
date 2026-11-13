@@ -12,8 +12,8 @@ export function GET() {
       start_url: "/app/inbox?source=pwa",
       scope: "/",
       display: "standalone",
-      background_color: "#0b0b0b",
-      theme_color: "#0b0b0b",
+      background_color: "#09090b",
+      theme_color: "#09090b",
       icons: [
         { src: "/icons/app/192", sizes: "192x192", type: "image/png", purpose: "any" },
         { src: "/icons/app/512", sizes: "512x512", type: "image/png", purpose: "any" },

@@ -18,7 +18,7 @@ export function isVoiceRecordingSupported(): boolean {
 }
 
 /**
- * WhatsApp-style voice notes: start() asks for the microphone and records; stop() resolves with the
+ * Voice notes: start() asks for the microphone and records; stop() resolves with the
  * recording; cancel() throws it away. `seconds` ticks while recording, and recording stops itself
  * at MAX_SECONDS (the clip is kept, as if stop() had been pressed).
  */

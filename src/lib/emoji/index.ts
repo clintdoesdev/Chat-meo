@@ -38,7 +38,7 @@ export function splitEmoji(text: string): EmojiPart[] {
   return parts;
 }
 
-/** True when the message is nothing but 1–3 emoji (and whitespace) — shown big, WhatsApp-style. */
+/** True when the message is nothing but 1–3 emoji (and whitespace) — shown big, with no bubble. */
 export function isEmojiOnly(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;

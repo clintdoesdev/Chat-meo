@@ -12,14 +12,11 @@ import {
   type Connection,
   type FinalConnectionState,
 } from "@xyflow/react";
-import { ChevronLeft, Share2, Terminal } from "lucide-react";
+import { ArrowLeft, Check, CloudOff, Ellipsis, Play, Redo2, Save, Settings, Share2, Terminal, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
-import { BotSettingsModal } from "@/components/app/bot-settings-modal";
-import { ActionsRedoIcon, ActionsUndoIcon, CanvasPlayIcon, CanvasSaveIcon } from "@/components/icons";
-import { MeoMark } from "@/components/meo-mark";
-import { ConfirmDeleteModal } from "@/components/studio/confirm-delete-modal";
+import { BotSettingsModal, type BotSettingsTab } from "@/components/app/bot-settings-modal";
 import { ConnectionNodePicker } from "@/components/studio/connection-node-picker";
 import { DragGhost } from "@/components/studio/drag-ghost";
 import { EmptyFlowHint } from "@/components/studio/empty-flow-hint";
@@ -31,11 +28,18 @@ import { NodeInspector } from "@/components/studio/node-inspector";
 import { NodeIssuesContext } from "@/components/studio/node-issues-context";
 import { NodePalette } from "@/components/studio/node-palette";
 import { TestDrawer } from "@/components/studio/test-drawer";
-import { Toast } from "@/components/studio/toast";
 import type { PaletteDragPoint } from "@/components/studio/use-palette-drag-handle";
 import { ValidationBanner } from "@/components/studio/validation-banner";
 import { ZoomPill } from "@/components/studio/zoom-pill";
-import { publishFlow, saveFlow, updateStudioAutosave } from "@/lib/actions/flow";
+import { BotStatusBadge } from "@/components/ui/badge";
+import { Button, IconButton } from "@/components/ui/button";
+import { cn } from "@/components/ui/cn";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { Spinner } from "@/components/ui/spinner";
+import { Toast } from "@/components/ui/toast";
+import { publishFlow, saveFlow, unpublishFlow, updateStudioAutosave } from "@/lib/actions/flow";
+import { useTheme } from "@/lib/theme/use-theme";
 import {
   NODE_KIND_META,
   PALETTE_KINDS,
@@ -104,17 +108,6 @@ function saveStatusLabel(status: SaveStatus): string {
       return "Unsaved changes";
     case "error":
       return "Couldn't save — try again";
-  }
-}
-
-function saveStatusClass(status: SaveStatus): string {
-  switch (status) {
-    case "saved":
-      return "text-ok";
-    case "error":
-      return "text-bad";
-    default:
-      return "text-muted";
   }
 }
 
@@ -253,7 +246,10 @@ function StudioCanvas({
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [autosave, setAutosave] = useState(bot.studioAutosave);
   const [testOpen, setTestOpen] = useState(false);
-  const [embedOpen, setEmbedOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<BotSettingsTab | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [confirmUnpublish, setConfirmUnpublish] = useState(false);
+  const { resolved: theme } = useTheme();
   const { screenToFlowPosition, deleteElements } = useReactFlow<FlowNode, FlowEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const idCounter = useRef(0);
@@ -466,10 +462,12 @@ function StudioCanvas({
   );
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<"ok" | "bad">("ok");
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
-  function showToast(message: string) {
+  function showToast(message: string, tone: "ok" | "bad" = "ok") {
+    setToastTone(tone);
     setToastMessage(message);
     clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToastMessage(null), 4000);
@@ -480,7 +478,7 @@ function StudioCanvas({
       const result = await saveFlow(bot.id, flowId, { nodes, edges });
       if (result.error) {
         setSaveStatus("error");
-        showToast(result.error);
+        showToast(result.error, "bad");
         return;
       }
       lastSavedRef.current = snapshot;
@@ -608,134 +606,136 @@ function StudioCanvas({
   }, [handleUndo, handleRedo, handleManualSave, autosave]);
 
   async function handlePublish() {
+    setPublishing(true);
     const result = await publishFlow(bot.id);
-    if (!result.error) {
-      setStatus("LIVE");
-      showToast("Flow published");
+    setPublishing(false);
+    if (result.error) {
+      showToast(result.error, "bad");
+      return;
     }
+    setStatus("LIVE");
+    showToast("Published — your bot is live");
   }
 
+  async function handleUnpublish() {
+    setPublishing(true);
+    const result = await unpublishFlow(bot.id);
+    setPublishing(false);
+    setConfirmUnpublish(false);
+    if (result.error) {
+      showToast(result.error, "bad");
+      return;
+    }
+    setStatus("DRAFT");
+    showToast("Taken offline — customers can't reach this bot");
+  }
+
+  const issueCount = nodeIssues.length;
+
   return (
-    <div>
-      <header className="mb-4 flex flex-col gap-3 min-[860px]:flex-row min-[860px]:items-center">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="flex h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] flex-col">
+      {/* Toolbar: which bot this is and where it stands, then everything you can do to it. */}
+      <header className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2 min-[900px]:px-4">
+        <div className="flex min-w-[min(100%,220px)] flex-1 items-center gap-2.5">
           <Link
-            href="/app"
-            aria-label="Back to dashboard"
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-line-2 text-muted transition hover:border-orange-2/50 hover:text-text"
+            href="/app/studio?all=1"
+            aria-label="All bots"
+            title="All bots"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-3 hover:text-text"
           >
-            <ChevronLeft size={16} strokeWidth={2.5} />
+            <ArrowLeft size={17} />
           </Link>
-          <MeoMark size={28} />
           <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-bold leading-tight">{bot.name}</h1>
-            <div className={`text-[11.5px] font-medium ${saveStatusClass(saveStatus)}`}>
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-[14.5px] font-semibold leading-tight">{bot.name}</h1>
+              <BotStatusBadge status={status} />
+            </div>
+            <div
+              className={cn(
+                "mt-0.5 flex items-center gap-1 text-[12px] leading-tight",
+                saveStatus === "error" ? "text-bad" : saveStatus === "dirty" ? "text-warn" : "text-faint",
+              )}
+              aria-live="polite"
+            >
+              {saveStatus === "saving" && <Spinner size={11} />}
+              {saveStatus === "saved" && <Check size={12} className="text-ok" />}
               {saveStatusLabel(saveStatus)}
             </div>
           </div>
-          <span
-            className={`flex-shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold ${
-              status === "LIVE"
-                ? "border-ok/30 bg-ok/10 text-ok"
-                : "border-line-2 bg-card-2 text-muted"
-            }`}
-          >
-            {status === "LIVE" ? "Live" : "Draft"}
-          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-[860px]:ml-auto">
-          <div className="flex items-center gap-1 rounded-full border border-line-2 bg-card-2 p-1">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={!canUndo}
-              aria-label="Undo"
-              title="Undo (Ctrl/Cmd+Z)"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ActionsUndoIcon size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={!canRedo}
-              aria-label="Redo"
-              title="Redo (Ctrl/Cmd+Shift+Z)"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ActionsRedoIcon size={14} />
-            </button>
+        <div className="scroll-none flex max-w-full flex-shrink-0 items-center gap-1.5 overflow-x-auto">
+          <div className="flex items-center">
+            <IconButton label="Undo (Ctrl/⌘ Z)" onClick={handleUndo} disabled={!canUndo}>
+              <Undo2 size={16} />
+            </IconButton>
+            <IconButton label="Redo (Ctrl/⌘ Shift Z)" onClick={handleRedo} disabled={!canRedo}>
+              <Redo2 size={16} />
+            </IconButton>
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleAutosave}
-            title="Toggle autosave"
-            aria-pressed={autosave}
-            className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
-              autosave
-                ? "border-orange-2/50 bg-orange/10 text-text"
-                : "border-line-2 bg-card-2 text-muted hover:text-text"
-            }`}
-          >
-            Autosave {autosave ? "on" : "off"}
-          </button>
-
           {!autosave && (
-            <button
-              type="button"
-              onClick={handleManualSave}
-              disabled={saveStatus === "saved" || saveStatus === "saving"}
-              title="Save (Ctrl/Cmd+S)"
-              className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3.5 py-2 text-[13px] font-semibold text-text transition hover:border-orange-2/50 disabled:opacity-50"
-            >
-              <CanvasSaveIcon size={13} />
+            <Button icon={<Save size={15} />} onClick={handleManualSave} disabled={saveStatus === "saved" || saveStatus === "saving"} title="Save (Ctrl/⌘ S)">
               Save
-            </button>
+            </Button>
           )}
 
-          <Link
-            href={`/app/studio/${bot.slug}/python-bot`}
-            title="Run this bot from a Python file instead of the flow graph"
-            className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-4 py-2 text-[13px] font-semibold text-text transition hover:border-orange-2/50"
-          >
-            <Terminal size={13} />
-            Python Bot
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setEmbedOpen(true)}
-            className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-4 py-2 text-[13px] font-semibold text-text transition hover:border-orange-2/50"
-          >
-            <Share2 size={13} />
-            Share
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTestOpen(true)}
-            className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-4 py-2 text-[13px] font-semibold text-text transition hover:border-orange-2/50"
-          >
-            <CanvasPlayIcon size={12} />
+          <Button icon={<Play size={14} />} onClick={() => setTestOpen(true)}>
             Test
-          </button>
+          </Button>
+          <span className="hidden min-[560px]:inline-flex">
+            <Button icon={<Share2 size={14} />} onClick={() => setSettingsTab("install")}>
+              Share
+            </Button>
+          </span>
 
-          <button
-            type="button"
-            onClick={handlePublish}
-            disabled={status === "LIVE"}
-            className="rounded-full bg-orange px-5 py-2 text-[13px] font-bold text-[#140700] shadow-[0_10px_24px_-10px_rgba(255,92,22,.9)] transition hover:brightness-110 disabled:opacity-50"
+          <Menu
+            trigger={({ toggle, open }) => (
+              <IconButton label="More" onClick={toggle} active={open} aria-haspopup="menu">
+                <Ellipsis size={17} />
+              </IconButton>
+            )}
           >
-            {status === "LIVE" ? "Published" : "Publish"}
-          </button>
+            <MenuItem icon={<Share2 size={15} />} onClick={() => setSettingsTab("install")}>
+              Share & install
+            </MenuItem>
+            <MenuItem icon={<Settings size={15} />} onClick={() => setSettingsTab("general")}>
+              Bot settings
+            </MenuItem>
+            <MenuItem icon={<Terminal size={15} />} href={`/app/studio/${bot.slug}/python-bot`}>
+              Python Bot
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem selected={autosave} onClick={() => void handleToggleAutosave()} hint={autosave ? "On" : "Off"}>
+              Autosave
+            </MenuItem>
+            {status === "LIVE" && (
+              <>
+                <MenuSeparator />
+                <MenuItem icon={<CloudOff size={15} />} tone="danger" onClick={() => setConfirmUnpublish(true)}>
+                  Take offline
+                </MenuItem>
+              </>
+            )}
+          </Menu>
+
+          {status === "LIVE" ? (
+            <span
+              className="inline-flex h-9 cursor-default select-none items-center gap-2 rounded-control bg-ok-soft px-3.5 text-[13.5px] font-medium text-ok"
+              title="This bot is live. Saved changes reach customers straight away."
+            >
+              <Check size={15} />
+              Published
+            </span>
+          ) : (
+            <Button variant="primary" onClick={handlePublish} loading={publishing}>
+              Publish
+            </Button>
+          )}
         </div>
       </header>
 
-      <div
-        className="flex h-[calc(100vh-260px)] min-h-[520px] flex-col gap-3 min-[1020px]:h-[calc(100vh-215px)] min-[1020px]:flex-row"
-      >
+      <div className="flex min-h-0 flex-1">
         <NodePalette
           dragCallbacks={{
             onDragStart: handlePaletteDragStart,
@@ -744,25 +744,14 @@ function StudioCanvas({
           }}
         />
 
-        <div
-          ref={canvasRef}
-          className="studio-flow-canvas relative min-h-[380px] flex-1 overflow-hidden rounded-[26px] border border-orange-2/15 bg-[radial-gradient(120%_80%_at_0%_0%,rgba(255,138,60,.12),transparent_55%),#0c0c0c]"
-        >
+        <div ref={canvasRef} className="studio-flow-canvas relative min-w-0 flex-1 overflow-hidden bg-bg">
           {paletteDrag && (
-            <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center rounded-[14px] border-2 border-dashed border-orange-2/60 bg-orange-2/5 pt-4">
-              <span className="rounded-full border border-orange-2/40 bg-[#1c1c1c]/90 px-3 py-1.5 text-[12px] font-semibold text-orange-2 shadow-[0_12px_30px_-10px_rgba(0,0,0,.9)]">
+            <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center rounded-card border-2 border-dashed border-accent/60 bg-accent-soft pt-4">
+              <span className="rounded-full border border-accent/40 bg-surface px-3 py-1.5 text-[12.5px] font-medium text-accent-text shadow-pop">
                 Drop here to add
               </span>
             </div>
           )}
-          <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-            <defs>
-              <linearGradient id="studio-edge-gradient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stopColor="#FF5C16" />
-                <stop offset="1" stopColor="#FF8A3C" />
-              </linearGradient>
-            </defs>
-          </svg>
           <StudioNodeActionsContext.Provider value={nodeActions}>
             <NodeIssuesContext.Provider value={nodeIssueMap}>
               <ReactFlow
@@ -774,23 +763,29 @@ function StudioCanvas({
                 onConnectEnd={onConnectEnd}
                 isValidConnection={isValidConnection}
                 nodeTypes={nodeTypes}
-                colorMode="dark"
+                colorMode={theme}
                 fitView
                 fitViewOptions={{ maxZoom: 1 }}
                 proOptions={{ hideAttribution: true }}
                 deleteKeyCode={["Backspace", "Delete"]}
               >
-                <Background gap={22} size={1.6} color="rgba(255,138,60,.16)" />
+                <Background gap={22} size={1.5} color="var(--color-line-strong)" />
               </ReactFlow>
             </NodeIssuesContext.Provider>
           </StudioNodeActionsContext.Provider>
           <ZoomPill />
-          {!bannerDismissed && (
-            <ValidationBanner issues={issues} onDismiss={() => setBannerDismissed(true)} />
+          {!bannerDismissed && <ValidationBanner issues={issues} onDismiss={() => setBannerDismissed(true)} />}
+          {bannerDismissed && issueCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(false)}
+              className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-warn/40 bg-surface px-2.5 py-1 text-[12px] font-medium text-warn shadow-pop"
+            >
+              <TriangleAlert size={13} />
+              {issueCount} {issueCount === 1 ? "issue" : "issues"}
+            </button>
           )}
-          {nodes.length === 1 && nodes[0].type === "start" && (
-            <EmptyFlowHint startNode={nodes[0]} />
-          )}
+          {nodes.length === 1 && nodes[0].type === "start" && <EmptyFlowHint startNode={nodes[0]} />}
           <MobileAddNodeButton onClick={() => setMobilePickerOpen(true)} />
         </div>
 
@@ -804,18 +799,27 @@ function StudioCanvas({
       </div>
 
       {pendingDeleteNode && (
-        <ConfirmDeleteModal
-          label={pendingDeleteNode.data.label || NODE_KIND_META[pendingDeleteNode.type as FlowNodeKind]?.label || "this node"}
+        <ConfirmDialog
+          title={`Delete “${pendingDeleteNode.data.label || NODE_KIND_META[pendingDeleteNode.type as FlowNodeKind]?.label || "this node"}”?`}
+          description="The node and its connections are removed. You can undo this with Ctrl/⌘ Z."
+          confirmLabel="Delete node"
           onConfirm={confirmDeleteNode}
           onCancel={() => setPendingDeleteId(null)}
         />
       )}
 
-      <MobileNodePickerSheet
-        open={mobilePickerOpen}
-        onClose={() => setMobilePickerOpen(false)}
-        onSelect={handleMobileAddNode}
-      />
+      {confirmUnpublish && (
+        <ConfirmDialog
+          title={`Take “${bot.name}” offline?`}
+          description="Its widget and chat link will show “This bot isn't live yet” until you publish again. Your flow, settings and past conversations are kept."
+          confirmLabel="Take offline"
+          pending={publishing}
+          onConfirm={() => void handleUnpublish()}
+          onCancel={() => setConfirmUnpublish(false)}
+        />
+      )}
+
+      <MobileNodePickerSheet open={mobilePickerOpen} onClose={() => setMobilePickerOpen(false)} onSelect={handleMobileAddNode} />
 
       {connectionPicker && (
         <ConnectionNodePicker
@@ -827,22 +831,10 @@ function StudioCanvas({
         />
       )}
 
-      <TestDrawer
-        open={testOpen}
-        onClose={() => setTestOpen(false)}
-        graph={{ nodes, edges }}
-        flowId={flowId}
-      />
-      {toastMessage && <Toast message={toastMessage} />}
+      <TestDrawer open={testOpen} onClose={() => setTestOpen(false)} graph={{ nodes, edges }} flowId={flowId} />
+      {toastMessage && <Toast message={toastMessage} tone={toastTone} />}
       {paletteDrag && <DragGhost kind={paletteDrag.kind} x={paletteDrag.x} y={paletteDrag.y} />}
-      {embedOpen && (
-        <BotSettingsModal
-          botId={bot.id}
-          botName={bot.name}
-          defaultTab="embed"
-          onClose={() => setEmbedOpen(false)}
-        />
-      )}
+      {settingsTab && <BotSettingsModal botId={bot.id} botName={bot.name} defaultTab={settingsTab} onClose={() => setSettingsTab(null)} />}
     </div>
   );
 }

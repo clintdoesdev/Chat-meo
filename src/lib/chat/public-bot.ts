@@ -7,6 +7,7 @@ export type PublicBot = {
   live: boolean;
   primaryColor: string;
   theme: "DEFAULT" | "TELEGRAM";
+  chatAppearance: "AUTO" | "LIGHT" | "DARK";
   avatarUrl: string | null;
   welcomeMessage: string | null;
 };
@@ -25,6 +26,7 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
           status: true,
           primaryColor: true,
           theme: true,
+          chatAppearance: true,
           avatarUrl: true,
           welcomeMessage: true,
           pythonBot: { select: { enabled: true } },
@@ -42,6 +44,7 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
     live: bot.status === "LIVE" || bot.pythonBot?.enabled === true,
     primaryColor: bot.primaryColor,
     theme: bot.theme,
+    chatAppearance: bot.chatAppearance,
     avatarUrl: bot.avatarUrl,
     welcomeMessage: bot.welcomeMessage,
   };

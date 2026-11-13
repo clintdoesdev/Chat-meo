@@ -1,26 +1,40 @@
+import { Activity, CircleCheck, MessageSquare, MessagesSquare, UserRound } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { PageContainer, PageHeader } from "@/components/app/app-shell";
+import { CreateBotButton } from "@/components/app/create-bot-modal";
 import { ActivityCard } from "@/components/app/overview/activity-card";
-import { BotAvatarTile, BotsTable, type BotTableRow } from "@/components/app/overview/bots-table";
-import { PromoCard } from "@/components/app/overview/promo-card";
+import { BotsTable, type BotTableRow } from "@/components/app/overview/bots-table";
+import { SetupChecklist, type SetupStep } from "@/components/app/overview/setup-checklist";
+import { StatTile } from "@/components/app/overview/stat-tile";
+import { MeoMark } from "@/components/meo-mark";
+import { Avatar } from "@/components/ui/avatar";
+import { buttonClass } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { prisma } from "@/lib/prisma";
 import { getOverviewStatsForUser } from "@/lib/stats-queries";
+import { timeAgo } from "@/lib/time";
 import { normalizeTimeZone } from "@/lib/timezone";
 
-const WEEK_MS = 7 * 86_400_000;
+export const metadata: Metadata = { title: "Overview — Chatmeo" };
 
-// The reference's pastel asset cards, kept inside Chatmeo's orange family.
-const BOT_CARD_TINTS = [
-  "bg-[linear-gradient(160deg,rgba(255,138,60,.22),rgba(255,92,22,.08))] border-orange-2/20",
-  "bg-[linear-gradient(160deg,rgba(255,196,138,.18),rgba(255,148,64,.06))] border-[#ffc48a]/20",
-  "bg-[linear-gradient(160deg,rgba(255,106,61,.2),rgba(217,58,11,.07))] border-[#ff6a3d]/20",
-];
+const WEEK_MS = 7 * 86_400_000;
+const MAX_WAITING = 5;
 
 function percentChange(current: number, previous: number): number | null {
   if (previous === 0) return current === 0 ? 0 : null;
   return Math.round(((current - previous) / previous) * 100);
+}
+
+function greeting(timeZone: string): string {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(new Date()));
+  if (hour < 5) return "Good evening";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }
 
 export default async function OverviewPage() {
@@ -28,32 +42,50 @@ export default async function OverviewPage() {
   if (!session?.user) redirect("/signin");
   const userId = session.user.id;
 
-  // Set client-side by TimezoneSync (see (main)/layout.tsx) from the browser's own
-  // Intl.DateTimeFormat — absent only on a first-ever page load before that effect has run, or a
-  // client with cookies/JS disabled, in which case normalizeTimeZone falls back to UTC.
+  // Set client-side by TimezoneSync from the browser's own zone — absent only on a first-ever
+  // page load, in which case normalizeTimeZone falls back to UTC.
   const cookieStore = await cookies();
   const timeZone = normalizeTimeZone(cookieStore.get("tz")?.value);
 
-  const [bots, stats, conversations] = await Promise.all([
+  const [user, bots, stats, conversations, waiting, pushDevices] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     prisma.bot.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        status: true,
-        avatarUrl: true,
-        createdAt: true,
-        apiKeys: { take: 1, orderBy: { createdAt: "asc" }, select: { publicKey: true } },
-      },
+      select: { id: true, name: true, slug: true, status: true, avatarUrl: true, createdAt: true },
     }),
     getOverviewStatsForUser(userId, timeZone),
     prisma.conversation.findMany({
       where: { bot: { userId } },
       select: { botId: true, status: true, createdAt: true },
     }),
+    prisma.conversation.findMany({
+      where: { status: "HANDOFF", archived: false, bot: { userId } },
+      orderBy: { createdAt: "desc" },
+      take: MAX_WAITING,
+      select: { id: true, visitorId: true, createdAt: true, bot: { select: { name: true } } },
+    }),
+    Promise.all([prisma.pushSubscription.count({ where: { userId } }), prisma.deviceToken.count({ where: { userId } })]),
   ]);
+
+  const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
+  const heading = firstName ? `${greeting(timeZone)}, ${firstName}` : greeting(timeZone);
+
+  if (bots.length === 0) {
+    return (
+      <PageContainer>
+        <PageHeader title={heading} description="Let's build your first bot." />
+        <div className="rounded-card border border-dashed border-line-strong bg-surface">
+          <EmptyState
+            icon={<MeoMark size={26} />}
+            title="Create your first bot"
+            description="Give it a name, design its conversation in the Studio, then share its chat link or embed it on your site."
+            action={<CreateBotButton size="lg" />}
+          />
+        </div>
+      </PageContainer>
+    );
+  }
 
   const now = Date.now();
   const rows: BotTableRow[] = bots.map((bot) => {
@@ -78,105 +110,142 @@ export default async function OverviewPage() {
     };
   });
 
-  const waiting = conversations.filter((c) => c.status === "HANDOFF").length;
-  const topBots = [...rows].sort((a, b) => b.conversations - a.conversations).slice(0, 3);
-  const shareBot = bots.find((bot) => bot.status === "LIVE" && bot.apiKeys[0]) ?? bots.find((bot) => bot.apiKeys[0]);
-
-  const trend = stats.conversationsTrend;
-  const headline =
-    trend === null ? (
-      <>Your bots this week</>
-    ) : (
-      <>
-        Conversations are {trend.direction}{" "}
-        <span className={trend.direction === "up" ? "text-ok" : "text-bad"}>{trend.percent}%</span>
-      </>
-    );
+  const waitingTotal = conversations.filter((c) => c.status === "HANDOFF").length;
+  const firstBot = bots[bots.length - 1];
+  const liveBot = bots.find((bot) => bot.status === "LIVE");
+  const steps: SetupStep[] = [
+    {
+      id: "create",
+      title: "Create a bot",
+      description: "Your bot has a name and its own customer chat link.",
+      done: true,
+      href: "/app/studio",
+      cta: "Open Studio",
+    },
+    {
+      id: "publish",
+      title: "Build and publish its flow",
+      description: "Design the conversation in the Studio, test it, then hit Publish so customers can reach it.",
+      done: Boolean(liveBot),
+      href: `/app/studio/${firstBot.slug}`,
+      cta: "Open the flow",
+    },
+    {
+      id: "first-chat",
+      title: "Get your first conversation",
+      description: "Share the bot's chat link, or embed the widget on your site from Bot settings.",
+      done: conversations.length > 0,
+      href: `/app/studio/${(liveBot ?? firstBot).slug}`,
+      cta: "Get the link",
+    },
+    {
+      id: "notifications",
+      title: "Turn on notifications",
+      description: "Get a push the moment a customer needs a human, on this device or your phone.",
+      done: pushDevices[0] + pushDevices[1] > 0,
+      href: "/app/settings?tab=notifications",
+      cta: "Notification settings",
+    },
+  ];
+  const setupDone = steps.every((step) => step.done);
 
   return (
-    <div className="flex flex-col gap-7">
-      <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <section>
-          <h2 className="mb-3 text-[19px] font-bold tracking-tight">Activity</h2>
-          <ActivityCard
-            daily90={stats.conversationsDaily90}
-            footer={[
-              { label: "Today", value: stats.chatsStarted.today.toLocaleString() },
-              { label: "Messages", value: stats.messagesCount.toLocaleString() },
-              { label: "Resolution", value: stats.resolutionRate === null ? "—" : `${stats.resolutionRate}%` },
-              { label: "This month", value: `${stats.messagesThisMonth.toLocaleString()} msgs` },
-            ]}
+    <PageContainer>
+      <PageHeader
+        title={heading}
+        description={
+          waitingTotal > 0
+            ? `${waitingTotal} ${waitingTotal === 1 ? "customer is" : "customers are"} waiting for a human reply.`
+            : "Your bots are handling every chat right now."
+        }
+        actions={<CreateBotButton />}
+      />
+
+      <div className="flex flex-col gap-5">
+        {!setupDone && <SetupChecklist steps={steps} />}
+
+        <div className="grid grid-cols-2 gap-3 min-[900px]:grid-cols-4">
+          <StatTile
+            label="Conversations"
+            value={stats.conversationsCount.toLocaleString()}
+            trend={stats.conversationsTrend}
+            hint={`${stats.chatsStarted.last7Days.toLocaleString()} in the last 7 days`}
+            icon={<MessagesSquare size={15} />}
           />
-        </section>
+          <StatTile
+            label="Started today"
+            value={stats.chatsStarted.today.toLocaleString()}
+            hint={`${stats.chatsStarted.yesterday.toLocaleString()} yesterday`}
+            icon={<Activity size={15} />}
+          />
+          <StatTile
+            label="Messages"
+            value={stats.messagesCount.toLocaleString()}
+            trend={stats.messagesTrend}
+            hint={`${stats.messagesThisMonth.toLocaleString()} from customers this month`}
+            icon={<MessageSquare size={15} />}
+          />
+          <StatTile
+            label="Resolution rate"
+            value={stats.resolutionRate === null ? "—" : `${stats.resolutionRate}%`}
+            trend={stats.resolutionTrend}
+            hint="Conversations marked resolved"
+            icon={<CircleCheck size={15} />}
+          />
+        </div>
 
-        <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[19px] font-bold tracking-tight">Your bots</h2>
-            <Link href="/app/studio" className="text-[12.5px] font-semibold text-orange-2 hover:underline">
-              Open Studio
-            </Link>
-          </div>
-          {topBots.length === 0 ? (
-            <div className="flex h-[calc(100%-38px)] min-h-[180px] items-center justify-center rounded-[26px] border border-dashed border-line-2 p-6 text-center text-[13px] text-muted">
-              Your bots will show up here once you create one.
+        <div className="grid gap-5 min-[1040px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <ActivityCard daily90={stats.conversationsDaily90} />
+
+          <section className="flex flex-col rounded-card border border-line bg-surface shadow-card">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <h3 className="text-[15px] font-semibold">Needs you</h3>
+              {waitingTotal > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">
+                  {waitingTotal}
+                </span>
+              )}
             </div>
-          ) : (
-            <div className="-mx-[22px] flex gap-3 overflow-x-auto px-[22px] pb-1 [scrollbar-width:none] min-[560px]:mx-0 min-[560px]:grid min-[560px]:grid-cols-3 min-[560px]:overflow-visible min-[560px]:px-0">
-              {topBots.map((bot, index) => (
-                <Link
-                  key={bot.id}
-                  href={`/app/studio/${bot.slug}`}
-                  className={`flex min-h-[176px] w-[46%] flex-shrink-0 flex-col justify-between rounded-[22px] border p-4 transition hover:-translate-y-0.5 min-[560px]:w-auto ${BOT_CARD_TINTS[index]}`}
-                >
-                  <div>
-                    <div className="truncate text-[16px] font-bold">{bot.name}</div>
-                    <div className="mt-1 text-[12.5px] text-muted">
-                      {bot.conversations.toLocaleString()} {bot.conversations === 1 ? "chat" : "chats"}
-                    </div>
-                  </div>
-                  <div className="flex items-end justify-between gap-2">
-                    <BotAvatarTile bot={bot} size={42} />
-                    <span
-                      className={`text-[12.5px] font-semibold ${
-                        bot.weekChange === null ? "text-muted" : bot.weekChange >= 0 ? "text-ok" : "text-bad"
-                      }`}
-                    >
-                      {bot.weekChange === null ? (bot.status === "LIVE" ? "Live" : "Draft") : `${bot.weekChange >= 0 ? "+" : ""}${bot.weekChange}%`}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+            {waiting.length === 0 ? (
+              <EmptyState
+                className="flex-1 py-10"
+                icon={<CircleCheck size={20} />}
+                title="No one is waiting"
+                description="When a bot hands a chat to a human, it shows up here."
+              />
+            ) : (
+              <>
+                <ul className="flex-1">
+                  {waiting.map((conversation) => (
+                    <li key={conversation.id} className="border-b border-line last:border-0">
+                      <Link
+                        href={`/app/inbox?c=${encodeURIComponent(conversation.id)}`}
+                        className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2"
+                      >
+                        <Avatar name="" seed={conversation.visitorId} size={32} fallback={<UserRound size={15} />} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px] font-medium">Customer {conversation.visitorId.slice(0, 8)}</span>
+                          <span className="block truncate text-[12px] text-faint">
+                            {conversation.bot.name} · {timeAgo(conversation.createdAt.toISOString())}
+                          </span>
+                        </span>
+                        <span className="text-[12.5px] font-medium text-accent-text">Reply</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-line p-3">
+                  <Link href="/app/inbox" className={buttonClass({ size: "sm", className: "w-full" })}>
+                    Open Inbox
+                  </Link>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
 
-          <Link
-            href="/app/inbox"
-            className="mt-3 flex items-center gap-4 rounded-[22px] border border-line bg-card p-4 transition hover:border-orange-2/30"
-          >
-            <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-orange/15 text-[20px] font-bold text-orange-2">
-              {waiting}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold">
-                {waiting === 0 ? "No one is waiting on you" : `${waiting === 1 ? "customer is" : "customers are"} waiting for you`}
-              </span>
-              <span className="block text-[12.5px] text-muted">
-                {waiting === 0 ? "Your bots are handling every chat." : "The bot handed these chats to a human. Reply from the Inbox."}
-              </span>
-            </span>
-            <span className="text-[13px] font-semibold text-orange-2">Inbox →</span>
-          </Link>
-        </section>
+        <BotsTable rows={rows} />
       </div>
-
-      <div className="grid gap-6 min-[1100px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className="min-w-0">
-          <BotsTable rows={rows} headline={headline} />
-        </section>
-        <section className="min-[1100px]:pt-[46px]">
-          <PromoCard publicKey={shareBot?.apiKeys[0]?.publicKey ?? null} botName={shareBot?.name ?? null} />
-        </section>
-      </div>
-    </div>
+    </PageContainer>
   );
 }

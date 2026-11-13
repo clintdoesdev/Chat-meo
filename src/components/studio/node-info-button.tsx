@@ -1,8 +1,8 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { StatusInfoIcon } from "@/components/icons";
 
 const POPOVER_WIDTH = 220;
 const POPOVER_MAX_HEIGHT = 140;
@@ -70,15 +70,14 @@ export function NodeInfoButton({ label, description }: { label: string; descript
       <button
         ref={buttonRef}
         type="button"
-        data-fx-skip
         aria-label={`About ${label}`}
         aria-expanded={open}
         onClick={handleToggle}
         className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full transition ${
-          open ? "bg-white/[.12] text-text" : "text-muted hover:bg-white/[.08] hover:text-text"
+          open ? "bg-text/[.12] text-text" : "text-muted hover:bg-text/[.08] hover:text-text"
         }`}
       >
-        <StatusInfoIcon size={12} />
+        <Info size={12} />
       </button>
       {open &&
         coords &&
@@ -87,7 +86,7 @@ export function NodeInfoButton({ label, description }: { label: string; descript
             ref={popoverRef}
             role="tooltip"
             style={{ top: coords.top, left: coords.left, width: POPOVER_WIDTH }}
-            className="fixed z-[90] rounded-[12px] border border-line-2 bg-[#1c1c1c] p-3 text-left text-[11.5px] font-normal leading-relaxed text-muted shadow-[0_20px_50px_-16px_rgba(0,0,0,.9)]"
+            className="fixed z-[90] rounded-control border border-line-strong bg-surface p-3 text-left text-[11.5px] font-normal leading-relaxed text-muted shadow-pop"
           >
             {description}
           </div>,

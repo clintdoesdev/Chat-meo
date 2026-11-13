@@ -15,6 +15,8 @@ async function main() {
       name: "Clinton A.",
       email: "demo@chatmeo.app",
       passwordHash,
+      // Already verified, so the demo account can sign straight in (no email is ever sent to it).
+      emailVerified: new Date(),
     },
   });
 

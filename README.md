@@ -1,6 +1,7 @@
 # Chatmeo
 
-Visual chatbot-builder SaaS.
+Visual chatbot-builder SaaS: design a conversation flow, add AI, put the bot on your site, and
+step in from one inbox when a customer needs a human.
 
 ## Stack
 
@@ -13,7 +14,9 @@ Visual chatbot-builder SaaS.
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env   # fill in DATABASE_URL and AUTH_SECRET at least
+npm run db:deploy      # apply migrations
+npm run db:seed        # optional: a demo account (demo@chatmeo.app / chatmeo-demo)
 npm run dev
 ```
 
@@ -22,8 +25,37 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Scripts
 
 - `npm run dev` — start the dev server
-- `npm run build` — production build
+- `npm run build` — generate the Prisma client, apply migrations, production build
 - `npm run lint` — ESLint
+- `npm test` — unit tests (Vitest)
+- `npm run db:migrate` — create and apply a migration in development
+
+## What's where
+
+| Area | Route | Code |
+| --- | --- | --- |
+| Landing, sign-in, password reset, privacy | `/`, `/signin`, `/forgot-password`, `/privacy` | `src/app/(main)`, `src/components/auth` |
+| Dashboard shell (sidebar, top bar, mobile tabs) | `/app/*` | `src/components/app/app-shell.tsx` |
+| Overview | `/app` | `src/components/app/overview` |
+| Studio (bot list, flow editor, Python Bot) | `/app/studio` | `src/components/studio` |
+| Inbox | `/app/inbox` | `src/components/app/inbox` |
+| Settings | `/app/settings` | `src/components/app/settings` |
+| Customer chat (installable app + embeddable widget) | `/c/<publicKey>`, `/widget/<publicKey>` | `src/components/widget`, `src/app/(widget)/widget.css` |
+
+### Design system
+
+- **Tokens** live in `src/app/globals.css`: surfaces, lines, text, the brand accent and status
+  colours, as Tailwind theme variables (`bg-surface`, `text-muted`, `border-line`, `bg-accent`…).
+  Dark is the default; `data-theme="light"` on `<html>` swaps the same variables, so components
+  never hard-code a colour.
+- **Theme** (Dark / Light / System) is chosen in Settings → Appearance or the account menu and
+  remembered per device (`src/lib/theme`).
+- **Shared components** are in `src/components/ui`: `Button`, `Input`/`Field`, `Modal`/
+  `ConfirmDialog`, `Menu`, `Badge`, `Switch`, `Segmented`, `Avatar`, `Toast`, `EmptyState`. Icons
+  come from `lucide-react`.
+- **The customer chat** has its own hand-written stylesheet (it ships to every visitor of every
+  bot, so it doesn't load the dashboard's CSS). It takes the bot's accent colour, and each bot
+  picks Auto / Light / Dark under Bot settings → Appearance.
 
 ## How customers chat with a bot
 
@@ -32,8 +64,8 @@ Open [http://localhost:3000](http://localhost:3000).
 2. **Handoff to a human.** When the flow hands off (or the seller takes over from the Inbox), the
    bot goes quiet for that customer, and every new customer message pushes the seller a
    "New message" notification that deep-links straight to the conversation (`/app/inbox?c=…`).
-3. **Customer web app.** Each bot has a customer chat app at `/c/<publicKey>` (bot settings →
-   "Customer chat app" — copy the link). It's a full-screen chat customers can install to their
+3. **Customer web app.** Each bot has a customer chat app at `/c/<publicKey>` (Bot settings →
+   Share & install — copy the link). It's a full-screen chat customers can install to their
    home screen (its own name, icon and color, per bot), with a bell to turn on notifications. When
    the seller replies from the Inbox (web or mobile app), the reply appears live in the open chat
    and is pushed to every device the customer turned notifications on for.
@@ -64,6 +96,9 @@ How delivery stays reliable:
   workers handle `pushsubscriptionchange` (via `/api/push/resubscribe`), so a subscription the
   browser rotates in the background keeps working.
 - One notification per conversation, updated in place (`tag` + `renotify`) instead of a stack.
+
+Sellers turn notifications on per device in Settings → Notifications (which also lists every
+device on the account and can send a test). Customers are asked in the chat app itself.
 
 Platform notes:
 

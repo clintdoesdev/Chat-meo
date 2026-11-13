@@ -25,6 +25,14 @@ enum WidgetTheme {
   TELEGRAM
 }
 
+// Whether the customer chat (widget + installable app) renders light or dark. AUTO follows the
+// visitor's own device setting; the owner can pin either one to match their site.
+enum ChatAppearance {
+  AUTO
+  LIGHT
+  DARK
+}
+
 enum ConversationStatus {
   OPEN
   RESOLVED
@@ -151,11 +159,14 @@ model Bot {
   /// Which platform-styled treatment the widget's header/background/bubbles use. See the
   /// WidgetTheme enum doc for why this is independent of primaryColor.
   theme          WidgetTheme    @default(DEFAULT)
+  /// Light/dark mode of the customer chat — see the ChatAppearance enum. Bots that existed
+  /// before this setting were all dark, and the migration keeps them that way.
+  chatAppearance ChatAppearance @default(AUTO)
   welcomeMessage String?
   widgetPosition WidgetPosition @default(BOTTOM_RIGHT)
   /// Permissive mode for the embeddable widget: while true, the origin allowlist check in
   /// src/lib/chat/origin-check.ts is skipped when BotApiKey.allowedDomains is still empty, so a
-  /// bot owner can test the widget (e.g. on the dashboard preview or test-embed.html) before
+  /// bot owner can test the widget (e.g. on the dashboard preview or a local test page) before
   /// they've configured a real domain. Flipped off automatically the first time a domain is
   /// added (see addAllowedDomain in src/lib/actions/embed.ts) — from then on, an empty
   /// allowedDomains list means "no domain configured yet," not "anything goes."
@@ -366,7 +377,7 @@ model BotApiKey {
 
 /// One row per browser/installed app a *customer* (visitor) turned notifications on in — the
 /// customer-side counterpart to PushSubscription (which is the seller's). Created from the
-/// installable chat page (/c/[publicKey], see src/components/widget/customer-push.tsx) and used to
+/// installable chat page (/c/[publicKey], see src/components/widget/customer-notifications.tsx) and used to
 /// tell a visitor a reply arrived while they were away — see sendPushToVisitor in
 /// src/lib/push/send.ts. Keyed by `endpoint` (the push service's per-device URL, unique by
 /// construction) so re-subscribing the same device just refreshes it; (botId, visitorId) is the

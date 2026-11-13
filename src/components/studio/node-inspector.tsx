@@ -1,6 +1,5 @@
+import { MousePointerClick, Plus, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { ActionsCloseIcon, ActionsPlusIcon, ActionsTrashIcon, ActionsUploadIcon } from "@/components/icons";
-import { MeoMark } from "@/components/meo-mark";
 import { KnowledgeUpload } from "@/components/studio/knowledge-upload";
 import { ModelPicker } from "@/components/studio/model-picker";
 import { PillSelect } from "@/components/studio/pill-select";
@@ -73,7 +72,7 @@ type NodeInspectorProps = {
 };
 
 function fieldClass() {
-  return "w-full rounded-[13px] border border-line-2 bg-card-2 px-3 py-2.5 text-[12.5px] text-text placeholder:text-[#5C5C5C] focus:border-orange-2/60 focus:outline-none";
+  return "w-full rounded-control border border-line-strong bg-surface-2 px-3 py-2.5 text-[12.5px] text-text placeholder:text-faint focus:border-accent focus:outline-none";
 }
 
 function labelClass() {
@@ -121,11 +120,13 @@ function DelayField({
   );
 }
 
+// Wide screens: a fixed panel down the right of the editor. Narrower ones: a sheet that slides
+// up from the bottom over a dimmed canvas.
 const sheetPositionClass =
-  "fixed inset-x-0 bottom-0 z-[80] max-h-[65vh] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] " +
+  "scroll-thin fixed inset-x-0 bottom-0 z-[80] max-h-[70dvh] rounded-t-modal border-t pb-[env(safe-area-inset-bottom)] " +
   "transition-transform duration-300 ease-out min-[1020px]:static min-[1020px]:z-auto min-[1020px]:max-h-none " +
-  "min-[1020px]:w-[290px] min-[1020px]:shrink-0 min-[1020px]:translate-y-0 min-[1020px]:rounded-[26px] " +
-  "min-[1020px]:border min-[1020px]:pb-0";
+  "min-[1020px]:w-[320px] min-[1020px]:shrink-0 min-[1020px]:translate-y-0 min-[1020px]:rounded-none " +
+  "min-[1020px]:border-l min-[1020px]:border-t-0 min-[1020px]:pb-0";
 
 export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete }: NodeInspectorProps) {
   const [imageError, setImageError] = useState<string | null>(null);
@@ -150,12 +151,13 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
 
   if (!node || !node.type) {
     return (
-      <aside
-        className={`${sheetPositionClass} translate-y-full border-line bg-card p-4 min-[1020px]:translate-y-0`}
-      >
-        <div className="flex flex-col items-center gap-2.5 py-6 text-center min-[1020px]:py-10">
-          <MeoMark size={28} />
-          <p className="text-[12.5px] text-muted">Select a node to edit it</p>
+      <aside className={`${sheetPositionClass} invisible translate-y-full border-line bg-surface p-4 min-[1020px]:visible min-[1020px]:translate-y-0`}>
+        <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
+          <span className="flex h-10 w-10 items-center justify-center rounded-card bg-surface-2 text-muted ring-1 ring-line">
+            <MousePointerClick size={18} />
+          </span>
+          <p className="text-[13.5px] font-medium">No node selected</p>
+          <p className="max-w-[24ch] text-[12.5px] text-muted">Click a node on the canvas to edit what it does.</p>
         </div>
       </aside>
     );
@@ -169,20 +171,20 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
       <div
         onClick={onClose}
         aria-hidden="true"
-        className="fixed inset-0 z-[75] bg-black/50 min-[1020px]:hidden"
+        className="fixed inset-0 z-[75] animate-fade-in bg-overlay min-[1020px]:hidden"
       />
       <aside
-        className={`${sheetPositionClass} translate-y-0 overflow-auto border-line bg-card p-4 min-[1020px]:p-5`}
+        className={`${sheetPositionClass} translate-y-0 overflow-y-auto border-line bg-surface p-4 shadow-pop min-[1020px]:shadow-none`}
       >
         <div className="mb-3 flex items-center justify-between min-[1020px]:hidden">
-          <span className="h-1 w-9 rounded-full bg-white/15" />
+          <span className="h-1 w-9 rounded-full bg-text/15" />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-text"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-text/[.06] hover:text-text"
           >
-            <ActionsCloseIcon size={16} />
+            <X size={16} />
           </button>
         </div>
 
@@ -194,12 +196,11 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
           {node.deletable !== false && (
             <button
               type="button"
-              data-fx-skip
               onClick={onRequestDelete}
               aria-label={`Delete ${meta.label}`}
               className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-bad/15 text-bad transition hover:bg-bad/25"
             >
-              <ActionsTrashIcon size={15} />
+              <Trash2 size={15} />
             </button>
           )}
         </div>
@@ -233,13 +234,13 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
               className={`${fieldClass()} resize-y leading-relaxed`}
             />
             <p className="mt-1.5 text-[11px] text-muted">
-              Use <code className="rounded bg-white/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code> to
+              Use <code className="rounded bg-text/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code> to
               insert something a Capture node saved earlier — e.g. a Capture node saving to
-              &quot;name&quot; means <code className="rounded bg-white/[.06] px-1 py-0.5 text-[10.5px]">{"{{name}}"}</code> here.
+              &quot;name&quot; means <code className="rounded bg-text/[.06] px-1 py-0.5 text-[10.5px]">{"{{name}}"}</code> here.
               Typed plainly (like &quot;name&quot; in quotes) it&apos;s sent as literal text instead.
             </p>
             {node.type === "reply" && (data.variants ?? []).some((variant) => variant.text.trim()) && (
-              <p className="mt-1.5 text-[11px] text-orange-2">
+              <p className="mt-1.5 text-[11px] text-accent-text">
                 This node also has {(data.variants ?? []).length} alternate wording
                 {(data.variants ?? []).length === 1 ? "" : "s"} below (&quot;Extra message
                 variants&quot;) — each send randomly picks one of those instead of the message
@@ -275,7 +276,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                 className={`${fieldClass()} resize-y font-mono text-[13px] leading-relaxed`}
               />
               {looksLikeHardcodedTranscript(data.systemPrompt ?? "") ? (
-                <p className="mt-1.5 text-[11px] text-orange-2">
+                <p className="mt-1.5 text-[11px] text-accent-text">
                   This looks like it has a fake conversation pasted in — the actual conversation
                   is already sent to the AI automatically, so you can remove that part. Leaving it
                   in wastes tokens and can make the AI repeat that exact scripted exchange.
@@ -284,7 +285,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                 <p className="mt-1.5 text-[11px] text-muted">
                   Just describe how the AI should behave — the real conversation so far is
                   included automatically, so there&apos;s no need to write it into this prompt. Use{" "}
-                  <code className="rounded bg-white/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code> to
+                  <code className="rounded bg-text/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code> to
                   insert something a Capture node saved earlier.
                 </p>
               )}
@@ -301,10 +302,10 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onClick={() =>
                         onChange(node.id, { provider: provider.id, model: provider.defaultModel })
                       }
-                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`rounded-control border px-2.5 py-1 text-[11px] font-medium transition ${
                         active
-                          ? "border-orange-2/50 bg-orange/10 text-text"
-                          : "border-line-2 bg-card-2 text-muted hover:text-text"
+                          ? "border-accent/50 bg-accent-soft text-text"
+                          : "border-line-strong bg-surface-2 text-muted hover:text-text"
                       }`}
                     >
                       {provider.name}
@@ -333,7 +334,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                 className="mb-1.5 flex items-center justify-between text-xs font-semibold text-muted"
               >
                 Creativity
-                <span className="font-semibold text-orange-2">
+                <span className="font-semibold text-accent-text">
                   {(data.temperature ?? 0.35).toFixed(2)}
                 </span>
               </label>
@@ -386,12 +387,12 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
             <div className="mb-3.5">
               <label className={labelClass()}>Image</label>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-line-2 bg-card-2">
+                <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-control border border-line-strong bg-surface-2">
                   {data.imageDataUri ? (
                     // eslint-disable-next-line @next/next/no-img-element -- data: URI, next/image can't optimize it
                     <img src={data.imageDataUri} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    <ActionsUploadIcon size={14} className="text-muted" />
+                    <Upload size={14} className="text-muted" />
                   )}
                 </span>
                 <input
@@ -404,16 +405,16 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                 <button
                   type="button"
                   onClick={() => imageFileRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3 py-2 text-[12px] font-semibold text-text transition hover:border-orange-2/50"
+                  className="flex items-center gap-1.5 rounded-control border border-line-strong bg-surface-2 px-3 py-2 text-[12px] font-semibold text-text transition hover:border-accent/50"
                 >
-                  <ActionsUploadIcon size={13} />
+                  <Upload size={13} />
                   {data.imageDataUri ? "Replace" : "Upload"}
                 </button>
                 {data.imageDataUri && (
                   <button
                     type="button"
                     onClick={() => onChange(node.id, { imageDataUri: undefined })}
-                    className="rounded-full border border-line-2 px-3 py-2 text-[12px] font-semibold text-muted transition hover:border-bad/50 hover:text-bad"
+                    className="rounded-control border border-line-strong px-3 py-2 text-[12px] font-semibold text-muted transition hover:border-bad/50 hover:text-bad"
                   >
                     Remove
                   </button>
@@ -436,9 +437,9 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                     const next: ReplyVariant[] = [...(data.variants ?? []), { id: newVariantId(), text: "" }];
                     onChange(node.id, { variants: next });
                   }}
-                  className="flex items-center gap-1 rounded-full border border-line-2 px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-orange-2/50 hover:text-text"
+                  className="flex items-center gap-1 rounded-control border border-line-strong px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-accent/50 hover:text-text"
                 >
-                  <ActionsPlusIcon size={11} />
+                  <Plus size={11} />
                   Add
                 </button>
               </div>
@@ -450,7 +451,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
               </p>
               <div className="flex flex-col gap-2.5">
                 {(data.variants ?? []).map((variant, index) => (
-                  <div key={variant.id} className="relative rounded-[12px] border border-line-2 bg-card-2 p-2.5 pr-8">
+                  <div key={variant.id} className="relative rounded-control border border-line-strong bg-surface-2 p-2.5 pr-8">
                     <textarea
                       aria-label={`Variant ${index + 1} message`}
                       value={variant.text}
@@ -461,7 +462,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       }}
                       placeholder="Alternate wording for this message"
                       rows={2}
-                      className="w-full resize-y bg-transparent text-[12.5px] text-text placeholder:text-[#5C5C5C] focus:outline-none"
+                      className="w-full resize-y bg-transparent text-[12.5px] text-text placeholder:text-faint focus:outline-none"
                     />
                     <button
                       type="button"
@@ -470,16 +471,16 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                         onChange(node.id, { variants: next });
                       }}
                       aria-label={`Remove variant ${index + 1}`}
-                      className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-bad"
+                      className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-text/[.06] hover:text-bad"
                     >
-                      <ActionsCloseIcon size={12} />
+                      <X size={12} />
                     </button>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="mb-3.5 flex items-center justify-between gap-3 rounded-[13px] border border-line-2 bg-card-2 px-3 py-2.5">
+            <div className="mb-3.5 flex items-center justify-between gap-3 rounded-control border border-line-strong bg-surface-2 px-3 py-2.5">
               <div className="min-w-0">
                 <p className="text-[12.5px] font-medium text-text">Vary wording with AI</p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
@@ -494,10 +495,10 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                 role="switch"
                 aria-checked={Boolean(data.randomizeWording)}
                 onClick={() => onChange(node.id, { randomizeWording: !data.randomizeWording })}
-                className={`flex-shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition ${
+                className={`flex-shrink-0 rounded-control px-3.5 py-1.5 text-[11.5px] font-semibold transition ${
                   data.randomizeWording
-                    ? "bg-grad-orange text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3)]"
-                    : "border border-line-2 bg-card-2 text-muted"
+                    ? "bg-accent text-accent-ink"
+                    : "border border-line-strong bg-surface-2 text-muted"
                 }`}
               >
                 {data.randomizeWording ? "On" : "Off"}
@@ -518,10 +519,10 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                           onClick={() =>
                             onChange(node.id, { provider: provider.id, model: provider.defaultModel })
                           }
-                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                          className={`rounded-control border px-2.5 py-1 text-[11px] font-medium transition ${
                             active
-                              ? "border-orange-2/50 bg-orange/10 text-text"
-                              : "border-line-2 bg-card-2 text-muted hover:text-text"
+                              ? "border-accent/50 bg-accent-soft text-text"
+                              : "border-line-strong bg-surface-2 text-muted hover:text-text"
                           }`}
                         >
                           {provider.name}
@@ -576,7 +577,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
 
         {node.type === "logic" && (
           <>
-            <p className="mb-3 rounded-lg border border-line-2 bg-card-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+            <p className="mb-3 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
               Attach this to an AI node&apos;s bottom dot. Each turn, the visitor&apos;s message is
               checked against your rules&apos; triggers — first for a literal match, then, if
               nothing hits, the AI checks whether it means the same thing even if it&apos;s
@@ -595,7 +596,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
               &quot;payment&quot;) doesn&apos;t count as confident either — that also falls
               through to the AI, which actually understands what&apos;s being said instead of
               just spotting the word. In a reply, use{" "}
-              <code className="rounded bg-white/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code>{" "}
+              <code className="rounded bg-text/[.06] px-1 py-0.5 text-[10.5px]">{"{{variableName}}"}</code>{" "}
               to insert something a Capture node saved earlier — typed plainly in quotes, it&apos;s
               sent as literal text instead.
             </p>
@@ -610,15 +611,15 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                   ];
                   onChange(node.id, { rules: next });
                 }}
-                className="flex items-center gap-1 rounded-full border border-line-2 px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-orange-2/50 hover:text-text"
+                className="flex items-center gap-1 rounded-control border border-line-strong px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-accent/50 hover:text-text"
               >
-                <ActionsPlusIcon size={11} />
+                <Plus size={11} />
                 Add
               </button>
             </div>
             <div className="flex flex-col gap-2.5">
               {(data.rules ?? []).map((rule, index) => (
-                <div key={rule.id} className="relative rounded-[12px] border border-line-2 bg-card-2 p-2.5 pr-8">
+                <div key={rule.id} className="relative rounded-control border border-line-strong bg-surface-2 p-2.5 pr-8">
                   <input
                     aria-label={`Rule ${index + 1} label`}
                     value={rule.label}
@@ -628,7 +629,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { rules: next });
                     }}
                     placeholder="Rule label"
-                    className="mb-1.5 w-full bg-transparent text-[12.5px] font-medium text-text placeholder:text-[#5C5C5C] focus:outline-none"
+                    className="mb-1.5 w-full bg-transparent text-[12.5px] font-medium text-text placeholder:text-faint focus:outline-none"
                   />
                   <input
                     aria-label={`Rule ${index + 1} triggers`}
@@ -639,7 +640,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { rules: next });
                     }}
                     placeholder="e.g. I have made payments (similar phrasing counts too; blank = anything)"
-                    className="mb-1.5 w-full bg-transparent text-[11.5px] text-muted placeholder:text-[#5C5C5C] focus:outline-none"
+                    className="mb-1.5 w-full bg-transparent text-[11.5px] text-muted placeholder:text-faint focus:outline-none"
                   />
                   <textarea
                     aria-label={`Rule ${index + 1} reply`}
@@ -651,7 +652,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                     }}
                     placeholder="Reply to send — {{name}} inserts a captured value (blank = just route, no reply)"
                     rows={2}
-                    className="w-full resize-y bg-transparent text-[11.5px] text-text placeholder:text-[#5C5C5C] focus:outline-none"
+                    className="w-full resize-y bg-transparent text-[11.5px] text-text placeholder:text-faint focus:outline-none"
                   />
                   <button
                     type="button"
@@ -660,9 +661,9 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { rules: next });
                     }}
                     aria-label={`Remove rule ${index + 1}`}
-                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-bad"
+                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-text/[.06] hover:text-bad"
                   >
-                    <ActionsCloseIcon size={12} />
+                    <X size={12} />
                   </button>
                 </div>
               ))}
@@ -704,9 +705,9 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                   ];
                   onChange(node.id, { branches: next });
                 }}
-                className="flex items-center gap-1 rounded-full border border-line-2 px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-orange-2/50 hover:text-text"
+                className="flex items-center gap-1 rounded-control border border-line-strong px-2.5 py-1 text-[10.5px] font-semibold text-muted transition hover:border-accent/50 hover:text-text"
               >
-                <ActionsPlusIcon size={11} />
+                <Plus size={11} />
                 Add
               </button>
             </div>
@@ -714,7 +715,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
               {(data.branches ?? []).map((branch, index) => (
                 <div
                   key={branch.id}
-                  className="relative rounded-[12px] border border-line-2 bg-card-2 p-2.5 pr-8"
+                  className="relative rounded-control border border-line-strong bg-surface-2 p-2.5 pr-8"
                 >
                   <input
                     aria-label={`Branch ${index + 1} label`}
@@ -725,7 +726,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { branches: next });
                     }}
                     placeholder="Branch label"
-                    className="mb-1.5 w-full bg-transparent text-[12.5px] font-medium text-text placeholder:text-[#5C5C5C] focus:outline-none"
+                    className="mb-1.5 w-full bg-transparent text-[12.5px] font-medium text-text placeholder:text-faint focus:outline-none"
                   />
                   <input
                     aria-label={`Branch ${index + 1} value`}
@@ -736,7 +737,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { branches: next });
                     }}
                     placeholder="Match value"
-                    className="w-full bg-transparent text-[11.5px] text-muted placeholder:text-[#5C5C5C] focus:outline-none"
+                    className="w-full bg-transparent text-[11.5px] text-muted placeholder:text-faint focus:outline-none"
                   />
                   <button
                     type="button"
@@ -745,9 +746,9 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
                       onChange(node.id, { branches: next });
                     }}
                     aria-label={`Remove branch ${index + 1}`}
-                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-bad"
+                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-muted transition hover:bg-text/[.06] hover:text-bad"
                   >
-                    <ActionsCloseIcon size={12} />
+                    <X size={12} />
                   </button>
                 </div>
               ))}
@@ -864,7 +865,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
 
         {node.type === "handoff" && (
           <div className="mb-3.5">
-            <p className="mb-3 rounded-lg border border-line-2 bg-card-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+            <p className="mb-3 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
               Customers on the web widget always see: “Your message is being sent to a live team
               to assist you.” — this isn’t editable here.
             </p>
@@ -892,7 +893,7 @@ export function NodeInspector({ node, flowId, onChange, onClose, onRequestDelete
 
         {node.type === "silentHandoff" && (
           <div className="mb-3.5">
-            <p className="mb-3 rounded-lg border border-line-2 bg-card-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+            <p className="mb-3 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
               The bot just stops here — the customer isn’t shown anything, unlike a regular
               Handoff. Good right after a Logic rule (or a Message node) already sent what the
               customer needed, and you&apos;d rather take it from there yourself.

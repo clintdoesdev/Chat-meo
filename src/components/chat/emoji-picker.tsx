@@ -17,8 +17,8 @@ function loadRecent(): string[] {
   }
 }
 
-/** WhatsApp-style emoji panel (shown under the message box): category tabs, a "Recent" row
- * remembered per browser, and the 3D emoji images used everywhere else in chat. */
+/** The emoji panel under the message box: category tabs, a "Recent" row remembered per browser,
+ * and the 3D emoji images used everywhere else in chat. */
 export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const [recent, setRecent] = useState<string[]>([]);
   const [active, setActive] = useState<string>("smileys");
@@ -61,7 +61,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setActive(tab.id)}
           >
-            <Emoji emoji={tab.icon} size={22} />
+            <Emoji emoji={tab.icon} size={20} />
           </button>
         ))}
       </div>
@@ -77,7 +77,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => pick(emoji)}
           >
-            <Emoji emoji={emoji} size={30} />
+            <Emoji emoji={emoji} size={28} />
           </button>
         ))}
       </div>

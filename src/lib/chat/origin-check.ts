@@ -40,7 +40,7 @@ export function isOriginAllowed(origin: string | null, allowedDomains: string[])
 /**
  * The public chat endpoints' actual gate: permissive only while a bot is still in test mode
  * *and* has no domains configured yet (so a fresh bot can be tried from the dashboard preview
- * or test-embed.html before the owner has set anything up). The moment either a domain gets
+ * or a local test page before the owner has set anything up). The moment either a domain gets
  * added (testMode flips off, see addAllowedDomain) or the bot is no longer fresh, this requires
  * a real hostname match. `hostname` (not a full Origin URL) is expected — see
  * resolveEmbedHostname, which is what actually produces it for a request.

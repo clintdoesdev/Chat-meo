@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronLeft, Terminal } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Spinner } from "@/components/ui/spinner";
+import { ArrowLeft, Play, Save, SendHorizontal, Terminal } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AnimatedSpinnerIcon, CanvasPlayIcon, CanvasSaveIcon, CommsSendIcon } from "@/components/icons";
-import { MeoMark } from "@/components/meo-mark";
 import {
   getPythonBotConfig,
   savePythonBotCode,
@@ -122,37 +123,39 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
 
   if (loadStatus === "loading") {
     return (
-      <div className="flex h-[50vh] items-center justify-center text-muted">
-        <AnimatedSpinnerIcon size={24} />
+      <div className="flex min-h-[60dvh] items-center justify-center text-muted">
+        <Spinner size={24} />
       </div>
     );
   }
 
   if (loadStatus === "error") {
     return (
-      <div className="flex h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <MeoMark size={40} />
-        <h1 className="text-lg font-bold">Couldn&apos;t load Python Bot</h1>
-        <p className="max-w-[36ch] text-sm text-muted">{loadError}</p>
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-2 px-6 text-center">
+        <h1 className="text-[17px] font-semibold">Couldn&apos;t load Python Bot</h1>
+        <p className="max-w-[40ch] text-[14px] text-muted">{loadError}</p>
+        <Link href={`/app/studio/${botSlug}`} className="mt-2 text-[13.5px] font-medium text-accent-text hover:underline">
+          Back to the flow
+        </Link>
       </div>
     );
   }
 
   return (
-    <div>
-      <header className="mb-4 flex flex-col gap-3 min-[860px]:flex-row min-[860px]:items-center">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] flex-col">
+      <header className="flex flex-shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-2 min-[900px]:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <Link
             href={`/app/studio/${botSlug}`}
-            aria-label="Back to Studio"
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-line-2 text-muted transition hover:border-orange-2/50 hover:text-text"
+            aria-label="Back to the flow"
+            title="Back to the flow"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface-3 hover:text-text"
           >
-            <ChevronLeft size={16} strokeWidth={2.5} />
+            <ArrowLeft size={17} />
           </Link>
-          <MeoMark size={28} />
           <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-bold leading-tight">{botName} · Python Bot</h1>
-            <div className="text-[11.5px] font-medium text-muted">
+            <h1 className="truncate text-[14.5px] font-semibold leading-tight">{botName} · Python Bot</h1>
+            <div className={`mt-0.5 text-[12px] leading-tight ${saveStatus === "error" ? "text-bad" : dirty ? "text-warn" : "text-faint"}`} aria-live="polite">
               {saveStatus === "saving" && "Saving…"}
               {saveStatus === "saved" && "Saved"}
               {saveStatus === "error" && "Couldn't save — try again"}
@@ -161,74 +164,62 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 min-[860px]:ml-auto">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!dirty || saveStatus === "saving"}
-            className="flex items-center gap-1.5 rounded-full border border-line-2 bg-card-2 px-3.5 py-2 text-[13px] font-semibold text-text transition hover:border-orange-2/50 disabled:opacity-50"
-          >
-            <CanvasSaveIcon size={13} />
+        <div className="flex flex-shrink-0 flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-[13px] font-medium" title={!sandboxConfigured ? "Not configured on this deployment (missing E2B_API_KEY)" : undefined}>
+            <Switch
+              label="Run this bot from the Python script instead of its flow"
+              checked={enabled}
+              disabled={enablePending || (!enabled && !sandboxConfigured)}
+              onChange={() => void handleToggleEnabled()}
+            />
+            <span className={enabled ? "text-text" : "text-muted"}>{enabled ? "Python mode on" : "Python mode off"}</span>
+          </label>
+          <Button variant="primary" icon={<Save size={15} />} onClick={handleSave} disabled={!dirty} loading={saveStatus === "saving"}>
             Save
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
-            aria-label="Python Bot bypass mode"
-            onClick={handleToggleEnabled}
-            disabled={enablePending || (!enabled && !sandboxConfigured)}
-            title={!sandboxConfigured ? "Not configured on this deployment (missing E2B_API_KEY)" : undefined}
-            className={`rounded-full px-4 py-2 text-[13px] font-semibold transition disabled:opacity-50 ${
-              enabled
-                ? "bg-grad-orange text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_8px_24px_-8px_rgba(255,92,22,.6)]"
-                : "border border-line-2 bg-card-2 text-muted hover:text-text"
-            }`}
-          >
-            {enabled ? "Bypass mode: ON" : "Bypass mode: OFF"}
-          </button>
+          </Button>
         </div>
       </header>
 
+      <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-4 py-5 min-[900px]:px-8">
       {!sandboxConfigured && (
-        <p className="mb-4 rounded-lg border border-line-2 bg-card-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+        <p className="mb-4 rounded-control border border-line bg-surface px-3.5 py-2.5 text-[13px] leading-relaxed text-muted">
           This deployment hasn&apos;t configured Python Bot execution yet (E2B_API_KEY isn&apos;t
           set), so it can&apos;t be turned on. You can still write and test code below once
           it&apos;s configured.
         </p>
       )}
       {enableError && (
-        <p className="mb-4 rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-[11.5px] text-bad">{enableError}</p>
+        <p className="mb-4 rounded-control border border-bad/30 bg-bad-soft px-3.5 py-2.5 text-[13px] text-bad">{enableError}</p>
       )}
       {enabled && (
-        <p className="mb-4 rounded-lg border border-orange-2/30 bg-orange/10 px-3 py-2 text-[11.5px] leading-relaxed text-text">
+        <p className="mb-4 rounded-control border border-accent/30 bg-accent-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-text">
           Every incoming message is now handed straight to this script —
           the Flow Studio graph is skipped entirely for this bot.
         </p>
       )}
       {lastError && (
-        <p className="mb-4 rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-[11.5px] leading-relaxed text-bad">
+        <p className="mb-4 rounded-control border border-bad/30 bg-bad-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-bad">
           Last live run failed{lastRunAt ? ` (${new Date(lastRunAt).toLocaleString()})` : ""}: {lastError}
         </p>
       )}
 
-      <div className="mb-4 rounded-lg border border-line-2 bg-card-2 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+      <div className="mb-4 rounded-control border border-line bg-surface px-3.5 py-2.5 text-[13px] leading-relaxed text-muted">
         Runs once per incoming message, in an isolated sandbox. Read{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">chatmeo_input</code> (a dict with{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">message</code>,{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">history</code>, and{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">state</code>), then set{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">chatmeo_reply</code> (or{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">chatmeo_replies</code> for more than
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">chatmeo_input</code> (a dict with{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">message</code>,{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">history</code>, and{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">state</code>), then set{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">chatmeo_reply</code> (or{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">chatmeo_replies</code> for more than
         one message) before the script ends. Optionally set{" "}
-        <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">chatmeo_state</code> (persisted and
-        handed back next turn) or <code className="rounded bg-black/30 px-1 py-0.5 text-[11px]">chatmeo_handoff = True</code>{" "}
+        <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">chatmeo_state</code> (persisted and
+        handed back next turn) or <code className="rounded-[5px] bg-surface-3 px-1 py-0.5 font-mono text-[12px] text-text">chatmeo_handoff = True</code>{" "}
         to escalate to a human instead of replying.
       </div>
 
-      <div className="flex h-[calc(100vh-320px)] min-h-[480px] flex-col gap-4 min-[1020px]:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-line-2 bg-[#0C0C0C]">
-          <div className="flex items-center gap-2 border-b border-line-2 px-3 py-2 text-[11.5px] font-semibold text-muted">
+      <div className="flex min-h-[480px] flex-1 flex-col gap-4 min-[1020px]:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
+          <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-3.5 py-2 font-mono text-[12px] text-muted">
             <Terminal size={13} />
             bot.py
           </div>
@@ -236,20 +227,20 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
             value={code}
             onChange={(event) => setCode(event.target.value)}
             spellCheck={false}
-            className="min-h-[240px] flex-1 resize-none bg-transparent p-4 font-mono text-[12.5px] leading-relaxed text-text outline-none"
+            className="scroll-thin min-h-[320px] flex-1 resize-none bg-transparent p-4 font-mono text-[13px] leading-relaxed text-text outline-none"
           />
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-line-2 min-[1020px]:max-w-[420px]">
-          <div className="flex items-center justify-between border-b border-line-2 bg-card-2 px-3 py-2">
-            <div className="flex items-center gap-2 text-[11.5px] font-semibold text-muted">
-              <CanvasPlayIcon size={12} />
+        <div className="flex min-h-[360px] min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card min-[1020px]:max-w-[420px]">
+          <div className="flex items-center justify-between border-b border-line bg-surface-2 px-3.5 py-2">
+            <div className="flex items-center gap-2 text-[12.5px] font-medium text-muted">
+              <Play size={12} />
               Test
             </div>
             <button
               type="button"
               onClick={handleResetTest}
-              className="text-[11px] font-semibold text-muted transition hover:text-text"
+              className="text-[12.5px] font-medium text-muted transition-colors hover:text-text"
             >
               Reset
             </button>
@@ -265,8 +256,8 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
                   key={index}
                   className={`max-w-[85%] rounded-xl px-3 py-2 text-[12.5px] leading-relaxed whitespace-pre-wrap ${
                     entry.role === "user"
-                      ? "self-end bg-grad-orange text-white"
-                      : "self-start border border-line-2 bg-card-2 text-text"
+                      ? "self-end bg-accent text-accent-ink"
+                      : "self-start border border-line-strong bg-surface-2 text-text"
                   }`}
                 >
                   {entry.content}
@@ -280,12 +271,12 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
               </div>
             )}
             {testResult?.kind === "success" && testResult.handoff && (
-              <div className="mt-2 rounded-xl border border-orange-2/30 bg-orange/10 px-3 py-2 text-[11.5px] text-text">
+              <div className="mt-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-[11.5px] text-text">
                 This turn set chatmeo_handoff — a real conversation would be handed off to a human here.
               </div>
             )}
             {testResult && (testResult.stdout || testResult.stderr) && (
-              <details className="mt-2 rounded-xl border border-line-2 bg-card-2 px-3 py-2 text-[11px] text-muted">
+              <details className="mt-2 rounded-xl border border-line-strong bg-surface-2 px-3 py-2 text-[11px] text-muted">
                 <summary className="cursor-pointer select-none font-semibold">stdout / stderr</summary>
                 {testResult.stdout && (
                   <pre className="mt-1 whitespace-pre-wrap break-words text-[11px]">{testResult.stdout}</pre>
@@ -302,25 +293,26 @@ export function PythonBotEditor({ botId, botName, botSlug }: { botId: string; bo
               event.preventDefault();
               void handleRunTest();
             }}
-            className="flex items-center gap-2 border-t border-line-2 p-3"
+            className="flex items-center gap-2 border-t border-line p-3"
           >
             <input
               value={testMessage}
               onChange={(event) => setTestMessage(event.target.value)}
               placeholder="Type a message…"
               disabled={testRunning}
-              className="flex-1 rounded-full border border-line-2 bg-card-2 px-3.5 py-2 text-[12.5px] text-text outline-none focus:border-orange-2/50 disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-full border border-line-strong bg-surface-2 px-4 text-[16px] text-text outline-none placeholder:text-faint focus:border-accent disabled:opacity-50 min-[640px]:text-[13.5px]"
             />
             <button
               type="submit"
               disabled={testRunning || !testMessage.trim()}
               aria-label="Send test message"
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-grad-orange text-white disabled:opacity-50"
+              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink disabled:opacity-50"
             >
-              {testRunning ? <AnimatedSpinnerIcon size={16} /> : <CommsSendIcon size={14} />}
+              {testRunning ? <Spinner size={16} /> : <SendHorizontal size={15} />}
             </button>
           </form>
         </div>
+      </div>
       </div>
     </div>
   );

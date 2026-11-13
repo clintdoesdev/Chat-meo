@@ -1,8 +1,8 @@
 "use client";
 
-import { FileText } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { FileText, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ActionsTrashIcon, ActionsUploadIcon, AnimatedSpinnerIcon } from "@/components/icons";
 import {
   deleteAiNodeDocument,
   listAiNodeDocuments,
@@ -101,7 +101,7 @@ export function KnowledgeUpload({ flowId, nodeId }: { flowId: string; nodeId: st
         {docs?.map((doc) => (
           <div
             key={doc.id}
-            className="flex items-center gap-2 rounded-lg border border-line-2 bg-card-2 px-2.5 py-2"
+            className="flex items-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2.5 py-2"
           >
             <FileText size={14} className="flex-shrink-0 text-muted" />
             <div className="min-w-0 flex-1">
@@ -110,13 +110,12 @@ export function KnowledgeUpload({ flowId, nodeId }: { flowId: string; nodeId: st
             </div>
             <button
               type="button"
-              data-fx-skip
               onClick={() => handleDelete(doc.id)}
               disabled={pending}
               aria-label={`Remove ${doc.fileName}`}
-              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-white/[.06] hover:text-bad disabled:opacity-40"
+              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-text/[.06] hover:text-bad disabled:opacity-40"
             >
-              <ActionsTrashIcon size={12} />
+              <Trash2 size={12} />
             </button>
           </div>
         ))}
@@ -137,12 +136,11 @@ export function KnowledgeUpload({ flowId, nodeId }: { flowId: string; nodeId: st
       />
       <button
         type="button"
-        data-fx-skip
         onClick={() => fileInputRef.current?.click()}
         disabled={pending}
-        className="flex w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-line-2 px-3 py-2 text-[12px] font-semibold text-muted transition hover:border-orange-2/50 hover:text-text disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-1.5 rounded-control border border-dashed border-line-strong px-3 py-2 text-[12px] font-semibold text-muted transition hover:border-accent/50 hover:text-text disabled:opacity-50"
       >
-        {pending ? <AnimatedSpinnerIcon size={13} /> : <ActionsUploadIcon size={13} />}
+        {pending ? <Spinner size={13} /> : <Upload size={13} />}
         {pending ? "Uploading…" : "Upload document"}
       </button>
     </div>
