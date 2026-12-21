@@ -1,6 +1,7 @@
 import { ArrowRight, CornerDownLeft } from "lucide-react";
 import Link from "next/link";
 import { Logo, MEO_BODY_PATH } from "@/components/meo-mark";
+import { SiteFooter } from "@/components/site-footer";
 import { checkSignupAvailability } from "@/lib/signups";
 
 // Re-checked at most once a minute, so the page knows whether the beta is still taking signups
@@ -129,19 +130,7 @@ export default async function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-5 py-7 text-[13px] text-muted min-[900px]:px-8">
-          <Logo size={20} />
-          <div className="flex items-center gap-6">
-            <Link href="/privacy" className="hover:text-text">
-              Privacy
-            </Link>
-            <Link href="/signin" className="hover:text-text">
-              Log in
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
