@@ -91,7 +91,7 @@ describe("providerLlm / createStreamingProviderLlm without a configured key", ()
 
   beforeEach(() => {
     delete process.env.XAI_API_KEY;
-    delete process.env.AI_PROVIDER;
+    process.env.AI_PROVIDER = "xai";
   });
 
   afterEach(() => {

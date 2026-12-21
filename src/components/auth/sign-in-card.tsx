@@ -14,9 +14,13 @@ import { registerUser } from "@/lib/actions/register";
 type Mode = "in" | "up";
 type Step = "form" | "twoFactor";
 
+const ACCOUNT_DISABLED_MESSAGE = "This account has been disabled. Contact support@chatmeo.app if you think this is a mistake.";
+
 function authErrorMessage(code: string | null): string | null {
   if (!code) return null;
   if (code === "AccessDenied") return "That sign-in was denied. Please try again.";
+  if (code === "AccountDisabled") return ACCOUNT_DISABLED_MESSAGE;
+  if (code === "SignupsClosed") return "Chatmeo's beta is full right now. Check back soon.";
   return "Something went wrong signing in — please try again.";
 }
 
@@ -85,6 +89,11 @@ export function SignInCard() {
       return;
     }
 
+    if (result?.code === "AccountDisabled") {
+      setError(ACCOUNT_DISABLED_MESSAGE);
+      return;
+    }
+
     if (result?.error) {
       setError(
         mode === "up"
@@ -114,6 +123,12 @@ export function SignInCard() {
     });
 
     setPending(false);
+
+    if (result?.code === "AccountDisabled") {
+      setError(ACCOUNT_DISABLED_MESSAGE);
+      backToForm();
+      return;
+    }
 
     if (result?.code === "InvalidTwoFactorCode") {
       setError("That code isn't right or has expired.");

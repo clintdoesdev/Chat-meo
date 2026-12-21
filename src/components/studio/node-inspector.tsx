@@ -14,11 +14,11 @@ import {
   type WebhookMethod,
 } from "@/lib/flow-types";
 
-/** The AI node's provider setting defaults to xai visually until a value is explicitly saved —
+/** The AI node's provider setting defaults to openrouter visually until a value is explicitly saved —
  * same tie-break defaultProviderId() in src/lib/ai/providers.ts uses when AI_PROVIDER is unset,
  * so an untouched node's picker matches what it'd actually resolve to at runtime. */
 function effectiveProviderId(raw: string | undefined): ProviderId {
-  return raw && isProviderId(raw) ? raw : "xai";
+  return raw && isProviderId(raw) ? raw : "openrouter";
 }
 
 // Catches prompts that have a fake transcript pasted into them (often copied from another

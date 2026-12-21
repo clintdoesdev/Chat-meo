@@ -44,15 +44,12 @@ export type ProviderConfig = {
   apiKey: string | undefined;
 };
 
-/** Falls back to whichever provider actually has a key configured when AI_PROVIDER doesn't say
- * (or doesn't name a real provider) — set up XAI_API_KEY only and it silently behaves as "xai";
- * set up OPENROUTER_API_KEY only and it silently behaves as "openrouter". Existing xAI
- * deployments (which normally have XAI_API_KEY and nothing else) still resolve to exactly the
- * same provider they always did; xai only wins the final tie-break when either both keys are
- * present or neither is — the same "default to xai" behavior as before this fallback existed. */
+/** Used when AI_PROVIDER doesn't name a real provider. Only an XAI_API_KEY on its own picks xAI
+ * (a paid, per-token provider); every other case — only an OpenRouter key, both keys, or neither —
+ * picks OpenRouter, whose default model is free, so an unset AI_PROVIDER never starts a bill. */
 function defaultProviderId(): ProviderId {
-  if (!process.env.XAI_API_KEY && process.env.OPENROUTER_API_KEY) return "openrouter";
-  return "xai";
+  if (process.env.XAI_API_KEY && !process.env.OPENROUTER_API_KEY) return "xai";
+  return "openrouter";
 }
 
 /** Resolves a *specific* provider id's config — the model (AI_MODEL override, else that

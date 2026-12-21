@@ -81,6 +81,10 @@ model User {
   /// count as unread — see src/components/app/notifications-menu.tsx. Null means everything is
   /// unread, same as never having opened the panel.
   notificationsReadAt DateTime?
+  /// Set by the founder from the admin dashboard. A disabled account can't sign in, its open
+  /// sessions end on their next request, and its bots stop answering customers. Clearing it
+  /// restores everything as it was — nothing is deleted.
+  disabledAt          DateTime?
 
   bots                Bot[]
   verificationCodes   VerificationCode[]
@@ -342,4 +346,17 @@ model VisitorPushSubscription {
 
   @@index([botId, visitorId])
   @@map("visitor_push_subscriptions")
+}
+
+/// Platform-wide settings the founder changes from the admin dashboard. Always a single row
+/// (id 1); a missing row means the defaults below.
+model AppSettings {
+  id          Int      @id @default(1)
+  /// While false, nobody can create a new account (existing accounts are unaffected).
+  signupsOpen Boolean  @default(true)
+  /// Maximum number of accounts that may exist. Null means no limit.
+  signupLimit Int?
+  updatedAt   DateTime @updatedAt
+
+  @@map("app_settings")
 }

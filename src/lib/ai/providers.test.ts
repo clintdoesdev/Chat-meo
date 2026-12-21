@@ -38,7 +38,7 @@ describe("resolveProviderConfig / getActiveProvider", () => {
     restoreEnv(original);
   });
 
-  it("defaults to xai when AI_PROVIDER is unset", () => {
+  it("uses xai when AI_PROVIDER is unset and only an xAI key is configured", () => {
     process.env.XAI_API_KEY = "test-key";
     const config = resolveProviderConfig();
     expect(config.provider.id).toBe("xai");
@@ -46,7 +46,7 @@ describe("resolveProviderConfig / getActiveProvider", () => {
     expect(config.apiKey).toBe("test-key");
   });
 
-  it("defaults to xai for an unrecognized AI_PROVIDER value", () => {
+  it("uses xai for an unrecognized AI_PROVIDER value when only an xAI key is configured", () => {
     process.env.AI_PROVIDER = "not-a-real-provider";
     process.env.XAI_API_KEY = "test-key";
     expect(resolveProviderConfig().provider.id).toBe("xai");
@@ -72,14 +72,14 @@ describe("resolveProviderConfig / getActiveProvider", () => {
     expect(resolveProviderConfig().provider.id).toBe("openrouter");
   });
 
-  it("still falls back to xai when AI_PROVIDER is unset and both provider keys are configured", () => {
+  it("falls back to the free openrouter provider when AI_PROVIDER is unset and both keys are configured", () => {
     process.env.XAI_API_KEY = "xai-key";
     process.env.OPENROUTER_API_KEY = "or-key";
-    expect(resolveProviderConfig().provider.id).toBe("xai");
+    expect(resolveProviderConfig().provider.id).toBe("openrouter");
   });
 
-  it("still falls back to xai when AI_PROVIDER is unset and neither key is configured", () => {
-    expect(resolveProviderConfig().provider.id).toBe("xai");
+  it("falls back to the free openrouter provider when AI_PROVIDER is unset and neither key is configured", () => {
+    expect(resolveProviderConfig().provider.id).toBe("openrouter");
   });
 
   it("lets AI_MODEL override the provider's default model", () => {
@@ -94,6 +94,7 @@ describe("resolveProviderConfig / getActiveProvider", () => {
   });
 
   it("getActiveProvider throws a clear, provider-specific error when the key is missing", () => {
+    process.env.AI_PROVIDER = "xai";
     expect(() => getActiveProvider()).toThrow(/XAI_API_KEY is not configured/);
   });
 

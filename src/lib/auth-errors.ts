@@ -14,3 +14,8 @@ export class TwoFactorRequiredTotpError extends CredentialsSignin {
 export class InvalidTwoFactorCodeError extends CredentialsSignin {
   code = "InvalidTwoFactorCode";
 }
+
+/** Thrown from authorize() when the password is right but the founder disabled this account. */
+export class AccountDisabledError extends CredentialsSignin {
+  code = "AccountDisabled";
+}

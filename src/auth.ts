@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import authConfig from "@/auth.config";
 import {
+  AccountDisabledError,
   InvalidTwoFactorCodeError,
   TwoFactorRequiredEmailError,
   TwoFactorRequiredTotpError,
@@ -10,6 +11,7 @@ import { verifyCredentials } from "@/lib/auth/verify-credentials";
 import { sendNewSignInEmail } from "@/lib/email/send";
 import { prisma } from "@/lib/prisma";
 import { getClientInfo } from "@/lib/request-info";
+import { checkSignupAvailability } from "@/lib/signups";
 
 export const { handlers, auth, signIn, signOut, unstable_update: updateSession } = NextAuth({
   ...authConfig,
@@ -46,6 +48,8 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
             throw result.method === "TOTP" ? new TwoFactorRequiredTotpError() : new TwoFactorRequiredEmailError();
           case "invalid_two_factor_code":
             throw new InvalidTwoFactorCodeError();
+          case "disabled":
+            throw new AccountDisabledError();
         }
       },
     }),
@@ -55,6 +59,9 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
     async signIn({ user, account }) {
       if (account?.provider === "google") {
         if (!user.email) return false;
+        const existing = await prisma.user.findUnique({ where: { email: user.email }, select: { disabledAt: true } });
+        if (existing?.disabledAt) return "/signin?error=AccountDisabled";
+        if (!existing && !(await checkSignupAvailability()).allowed) return "/signin?error=SignupsClosed";
         // First Google sign-in creates the account; Google has already verified the address.
         await prisma.user.upsert({
           where: { email: user.email },
@@ -92,6 +99,11 @@ export const { handlers, auth, signIn, signOut, unstable_update: updateSession }
         if (dbUser) {
           token.id = dbUser.id;
         }
+      } else if (typeof token.id === "string") {
+        // Ends an already-open session as soon as the founder disables the account. A primary-key
+        // lookup on each authenticated request; the middleware's edge check doesn't run this.
+        const current = await prisma.user.findUnique({ where: { id: token.id }, select: { disabledAt: true } });
+        if (current?.disabledAt) return null;
       }
       // Lets the profile-update server action refresh the display name in this session's
       // JWT (via updateSession()) without requiring a full sign-out/sign-in.

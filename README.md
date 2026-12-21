@@ -63,6 +63,14 @@ A founder-only view of how businesses use Chatmeo — signups, active businesses
 customer chats and messages per day, the activation funnel, a live activity feed and a table of
 every business. It shows counts only, never message content.
 
+- **Disable an account** from the business table: the account is signed out on its next request,
+  can't sign in again, and its bots stop answering customers. Enabling it restores everything —
+  nothing is deleted.
+- **Beta signups**: turn new signups off, or cap the total number of accounts. Once full, new
+  password and Google signups see "Chatmeo's beta is full"; existing accounts are unaffected.
+- **Running costs**: database size, stored media, whether AI replies use a free model, and AI
+  tokens used. With `AI_PROVIDER` unset, AI replies use OpenRouter's free model unless only an
+  xAI key is configured.
 - Served **only** on the `admin.` subdomain (`admin.chatmeo.app`); `/admin` on the main domain is a
   404, and the admin subdomain can't reach the main site or API. Routing is in `src/middleware.ts`.
 - Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters). No admin account exists in the

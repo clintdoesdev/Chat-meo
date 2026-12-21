@@ -21,7 +21,8 @@ export type VerifyCredentialsResult =
   | { kind: "invalid_credentials" }
   | { kind: "locked_out" }
   | { kind: "two_factor_required"; method: "TOTP" | "EMAIL" }
-  | { kind: "invalid_two_factor_code" };
+  | { kind: "invalid_two_factor_code" }
+  | { kind: "disabled" };
 
 /**
  * The actual password + lockout + 2FA verification logic behind sign-in (timing-safe
@@ -46,6 +47,9 @@ export async function verifyCredentials(email: string, password: string, code?: 
   if (user.lockedUntil && user.lockedUntil > new Date()) {
     return { kind: "locked_out" };
   }
+
+  // Only reported after a correct password, so it can't be used to probe which emails exist.
+  if (user.disabledAt) return { kind: "disabled" };
 
   // Password is correct — lockout resets only once the whole sign-in (including any required
   // 2FA code) succeeds, so a wrong 2FA guess still counts toward it.

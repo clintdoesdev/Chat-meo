@@ -29,6 +29,7 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
           chatAppearance: true,
           avatarUrl: true,
           welcomeMessage: true,
+          user: { select: { disabledAt: true } },
         },
       },
     },
@@ -38,7 +39,7 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
   return {
     botId: bot.id,
     name: bot.name,
-    live: bot.status === "LIVE",
+    live: bot.status === "LIVE" && !bot.user.disabledAt,
     primaryColor: bot.primaryColor,
     theme: bot.theme,
     chatAppearance: bot.chatAppearance,

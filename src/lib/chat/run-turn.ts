@@ -60,6 +60,7 @@ export async function resolveBotAccess(botPublicKey: string): Promise<BotAccess 
           status: true,
           testMode: true,
           flows: { where: { isActive: true }, take: 1, select: { id: true } },
+          user: { select: { disabledAt: true } },
         },
       },
     },
@@ -67,7 +68,8 @@ export async function resolveBotAccess(botPublicKey: string): Promise<BotAccess 
   if (!apiKey) return null;
   return {
     botId: apiKey.bot.id,
-    live: apiKey.bot.status === "LIVE" && apiKey.bot.flows.length > 0,
+    // A disabled account's bots go quiet for customers too.
+    live: apiKey.bot.status === "LIVE" && apiKey.bot.flows.length > 0 && !apiKey.bot.user.disabledAt,
     allowedDomains: apiKey.allowedDomains,
     testMode: apiKey.bot.testMode,
   };
@@ -93,6 +95,7 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
           name: true,
           status: true,
           flows: { where: { isActive: true }, take: 1, select: { id: true, graph: true } },
+          user: { select: { disabledAt: true } },
         },
       },
     },
@@ -100,7 +103,7 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
 
   if (!apiKey) return { kind: "not_found" };
 
-  if (apiKey.bot.status !== "LIVE") return { kind: "not_found" };
+  if (apiKey.bot.status !== "LIVE" || apiKey.bot.user.disabledAt) return { kind: "not_found" };
   const flow = apiKey.bot.flows[0];
   if (!flow) return { kind: "not_found" };
 

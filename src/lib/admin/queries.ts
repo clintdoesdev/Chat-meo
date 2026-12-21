@@ -1,4 +1,6 @@
+import { resolveProviderConfig } from "@/lib/ai/providers";
 import { prisma } from "@/lib/prisma";
+import { getSignupSettings, type SignupSettings } from "@/lib/signups";
 
 // Founder-level numbers only. Nothing here reads message text, captions or attachments: the
 // admin dashboard sees that businesses and their customers are talking, never what they say.
@@ -154,6 +156,7 @@ export type BusinessRow = {
   customerMessages30: number;
   lastCustomerAt: Date | null;
   lastSellerAt: Date | null;
+  disabledAt: Date | null;
 };
 
 export type BusinessSort = "active" | "newest" | "chats";
@@ -176,6 +179,7 @@ export async function listBusinesses(search: string, sort: BusinessSort): Promis
       customer_msgs_30: number;
       last_customer_at: Date | null;
       last_seller_at: Date | null;
+      disabled_at: Date | null;
     }[]
   >`
     WITH bot_stats AS (
@@ -203,7 +207,7 @@ export async function listBusinesses(search: string, sort: BusinessSort): Promis
       GROUP BY b."userId"
     )
     SELECT
-      u.id, u.name, u.email, u."createdAt" AS created_at,
+      u.id, u.name, u.email, u."createdAt" AS created_at, u."disabledAt" AS disabled_at,
       COALESCE(bs.bots, 0) AS bots,
       COALESCE(bs.live_bots, 0) AS live_bots,
       COALESCE(cs.conversations, 0) AS conversations,
@@ -233,6 +237,7 @@ export async function listBusinesses(search: string, sort: BusinessSort): Promis
     customerMessages30: row.customer_msgs_30,
     lastCustomerAt: row.last_customer_at,
     lastSellerAt: row.last_seller_at,
+    disabledAt: row.disabled_at,
   }));
 }
 
@@ -266,4 +271,40 @@ export async function recentActivity(limit = 25): Promise<ActivityEvent[]> {
     ORDER BY at DESC
     LIMIT ${limit}
   `;
+}
+
+export type PlatformStatus = {
+  signups: SignupSettings & { accounts: number; disabled: number };
+  costs: {
+    databaseBytes: number;
+    mediaBytes: number;
+    ai: { provider: string; model: string; free: boolean; configured: boolean };
+  };
+};
+
+/** Signup limits and the numbers that decide the running bill during the free beta: database
+ * size (attachments and avatars are stored in it, so they dominate growth) and whether AI
+ * replies use a free model. */
+export async function getPlatformStatus(): Promise<PlatformStatus> {
+  const [settings, accounts, disabled, sizes] = await Promise.all([
+    getSignupSettings(),
+    prisma.user.count(),
+    prisma.user.count({ where: { disabledAt: { not: null } } }),
+    prisma.$queryRaw<{ database_bytes: bigint; media_bytes: bigint | null; avatar_bytes: bigint | null }[]>`
+      SELECT
+        pg_database_size(current_database()) AS database_bytes,
+        (SELECT SUM(octet_length(content)) FROM messages WHERE "contentType" <> 'TEXT') AS media_bytes,
+        (SELECT SUM(octet_length("avatarUrl")) FROM bots WHERE "avatarUrl" LIKE 'data:%') AS avatar_bytes
+    `,
+  ]);
+  const ai = resolveProviderConfig();
+  const size = sizes[0];
+  return {
+    signups: { ...settings, accounts, disabled },
+    costs: {
+      databaseBytes: Number(size.database_bytes),
+      mediaBytes: Number(size.media_bytes ?? 0) + Number(size.avatar_bytes ?? 0),
+      ai: { provider: ai.provider.name, model: ai.model, free: ai.model.endsWith(":free"), configured: Boolean(ai.apiKey) },
+    },
+  };
 }

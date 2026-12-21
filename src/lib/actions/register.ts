@@ -6,6 +6,7 @@ import { sendAccountConflictEmail, sendVerificationEmail } from "@/lib/email/sen
 import { issueVerificationCode } from "@/lib/otp";
 import { InMemoryRateLimiter } from "@/lib/rate-limit";
 import { getClientInfo } from "@/lib/request-info";
+import { checkSignupAvailability } from "@/lib/signups";
 
 type RegisterResult = { error: string } | { error: null };
 
@@ -48,6 +49,10 @@ export async function registerUser(input: { name: string; email: string; passwor
     await sendAccountConflictEmail(email);
     return GENERIC_SUCCESS;
   }
+
+  // Checked after the existing-account branch, so a full beta never reveals which emails exist.
+  const availability = await checkSignupAvailability();
+  if (!availability.allowed) return { error: availability.message };
 
   const passwordHash = await bcryptjs.hash(password, 10);
   const user = await prisma.user.create({
