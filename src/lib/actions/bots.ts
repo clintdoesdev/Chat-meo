@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { SESSION_ENDED_PATH } from "@/lib/auth-redirect";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { isValidHexColor } from "@/lib/color";
@@ -17,7 +18,7 @@ function slugify(name: string): string {
 
 export async function createBot(formData: FormData): Promise<{ error: string | null; slug?: string }> {
   const session = await auth();
-  if (!session?.user) redirect("/signin");
+  if (!session?.user) redirect(SESSION_ENDED_PATH);
 
   const name = String(formData.get("name") ?? "").trim().slice(0, 80);
   if (!name) return { error: "Give your bot a name." };
@@ -64,7 +65,7 @@ async function uniqueSlug(name: string): Promise<string> {
  */
 export async function duplicateBot(botId: string): Promise<{ error: string | null; slug?: string }> {
   const session = await auth();
-  if (!session?.user) redirect("/signin");
+  if (!session?.user) redirect(SESSION_ENDED_PATH);
 
   const source = await prisma.bot.findUnique({
     where: { id: botId },
@@ -119,7 +120,7 @@ export async function duplicateBot(botId: string): Promise<{ error: string | nul
 
 export async function deleteBot(formData: FormData) {
   const session = await auth();
-  if (!session?.user) redirect("/signin");
+  if (!session?.user) redirect(SESSION_ENDED_PATH);
 
   const botId = String(formData.get("botId") ?? "");
   if (!botId) return;

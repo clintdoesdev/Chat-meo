@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { SESSION_ENDED_PATH } from "@/lib/auth-redirect";
 import { auth } from "@/auth";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { MeoMark } from "@/components/meo-mark";
@@ -15,7 +16,7 @@ export default async function StudioBotPage({
 }) {
   const { slug } = await params;
   const session = await auth();
-  if (!session?.user) redirect("/signin");
+  if (!session?.user) redirect(SESSION_ENDED_PATH);
 
   const bot = await prisma.bot.findUnique({
     where: { slug },

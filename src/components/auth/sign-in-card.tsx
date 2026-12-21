@@ -4,22 +4,54 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthShell, CodeInput } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, Input, Label } from "@/components/ui/field";
 import { googleSignInAction } from "@/lib/actions/auth";
 import { registerUser } from "@/lib/actions/register";
+import { safeCallbackPath } from "@/lib/auth-redirect";
 
 type Mode = "in" | "up";
 type Step = "form" | "twoFactor";
 
 const ACCOUNT_DISABLED_MESSAGE = "This account has been disabled. Contact support@chatmeo.app if you think this is a mistake.";
 
+// Remembered on this device only, so a returning user lands on a ready-to-go sign-in form.
+const LAST_EMAIL_KEY = "chatmeo:last-email";
+const LAST_METHOD_KEY = "chatmeo:last-sign-in";
+
+function readRemembered(): { email: string | null; method: string | null } {
+  try {
+    return { email: localStorage.getItem(LAST_EMAIL_KEY), method: localStorage.getItem(LAST_METHOD_KEY) };
+  } catch {
+    return { email: null, method: null };
+  }
+}
+
+function remember(method: "password" | "google", email?: string) {
+  try {
+    localStorage.setItem(LAST_METHOD_KEY, method);
+    if (email) localStorage.setItem(LAST_EMAIL_KEY, email.trim().toLowerCase());
+  } catch {
+    // Private mode or storage disabled — nothing to remember, nothing breaks.
+  }
+}
+
+function forget() {
+  try {
+    localStorage.removeItem(LAST_EMAIL_KEY);
+    localStorage.removeItem(LAST_METHOD_KEY);
+  } catch {
+    // Ignore.
+  }
+}
+
 function authErrorMessage(code: string | null): string | null {
   if (!code) return null;
   if (code === "AccessDenied") return "That sign-in was denied. Please try again.";
   if (code === "AccountDisabled") return ACCOUNT_DISABLED_MESSAGE;
+  if (code === "SessionEnded") return "You've been signed out. Sign in again to continue.";
   if (code === "SignupsClosed") return "Chatmeo's beta is full right now. Check back soon.";
   return "Something went wrong signing in — please try again.";
 }
@@ -38,7 +70,7 @@ function GoogleIcon() {
 export function SignInCard() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/app";
+  const callbackUrl = safeCallbackPath(searchParams.get("callbackUrl"));
 
   const [mode, setMode] = useState<Mode>(searchParams.get("mode") === "up" ? "up" : "in");
   const [step, setStep] = useState<Step>("form");
@@ -47,6 +79,26 @@ export function SignInCard() {
   const [error, setError] = useState<string | null>(authErrorMessage(searchParams.get("error")));
   const [credentials, setCredentials] = useState<{ email: string; password: string } | null>(null);
   const [twoFactorMethod, setTwoFactorMethod] = useState<"email" | "totp" | null>(null);
+  const [rememberedEmail, setRememberedEmail] = useState<string | null>(null);
+  const [lastMethod, setLastMethod] = useState<string | null>(null);
+  const lastSubmittedEmail = useRef<string>("");
+
+  // Read after mount (localStorage doesn't exist on the server). A remembered email is filled in
+  // and the cursor goes straight to the password.
+  useEffect(() => {
+    const remembered = readRemembered();
+    setLastMethod(remembered.method);
+    if (remembered.email && searchParams.get("mode") !== "up") {
+      setRememberedEmail(remembered.email);
+      requestAnimationFrame(() => document.getElementById("password")?.focus());
+    }
+  }, [searchParams]);
+
+  function notMe() {
+    forget();
+    setRememberedEmail(null);
+    setLastMethod(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,6 +111,7 @@ export function SignInCard() {
     const rawEmail = String(formData.get("email") ?? "");
     const email = mode === "up" ? rawEmail.trim().toLowerCase() : rawEmail;
     const password = String(formData.get("password") ?? "");
+    lastSubmittedEmail.current = email;
 
     if (mode === "up") {
       const registered = await registerUser({ name, email, password });
@@ -103,6 +156,7 @@ export function SignInCard() {
       return;
     }
 
+    remember("password", credentials?.email ?? lastSubmittedEmail.current);
     router.push(callbackUrl);
     router.refresh();
   }
@@ -141,6 +195,7 @@ export function SignInCard() {
       return;
     }
 
+    remember("password", credentials?.email ?? lastSubmittedEmail.current);
     router.push(callbackUrl);
     router.refresh();
   }
@@ -195,7 +250,13 @@ export function SignInCard() {
   return (
     <AuthShell
       title={mode === "in" ? "Welcome back" : "Create your account"}
-      description={mode === "in" ? "Sign in to your bots and inbox." : "Free to start — build your first bot in a few minutes."}
+      description={
+        mode === "up"
+          ? "Free to start — build your first bot in a few minutes."
+          : lastMethod === "google" && !rememberedEmail
+            ? "Last time you signed in with Google."
+            : "Sign in to your bots and inbox."
+      }
       footer={
         mode === "in" ? (
           <>
@@ -214,7 +275,7 @@ export function SignInCard() {
         )
       }
     >
-      <form action={googleSignInAction}>
+      <form action={googleSignInAction} onSubmit={() => remember("google")}>
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <Button type="submit" size="lg" icon={<GoogleIcon />} className="w-full">
           Continue with Google
@@ -234,9 +295,28 @@ export function SignInCard() {
           </Field>
         )}
 
-        <Field label="Email" htmlFor="email">
-          <Input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" required />
-        </Field>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label htmlFor="email" className="text-[12.5px] font-medium text-muted">
+              Email
+            </label>
+            {mode === "in" && rememberedEmail && (
+              <button type="button" onClick={notMe} className="text-[12.5px] font-medium text-accent-text hover:underline">
+                Not you?
+              </button>
+            )}
+          </div>
+          <Input
+            key={mode === "in" ? rememberedEmail ?? "empty" : "signup"}
+            id="email"
+            name="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            defaultValue={mode === "in" ? rememberedEmail ?? "" : ""}
+            required
+          />
+        </div>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">

@@ -1,4 +1,5 @@
 import { Activity, CircleCheck, MessageSquare, MessagesSquare, UserRound } from "lucide-react";
+import { SESSION_ENDED_PATH } from "@/lib/auth-redirect";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -39,7 +40,7 @@ function greeting(timeZone: string): string {
 
 export default async function OverviewPage() {
   const session = await auth();
-  if (!session?.user) redirect("/signin");
+  if (!session?.user) redirect(SESSION_ENDED_PATH);
   const userId = session.user.id;
 
   // Set client-side by TimezoneSync from the browser's own zone — absent only on a first-ever

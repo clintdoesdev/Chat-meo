@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SESSION_ENDED_PATH } from "@/lib/auth-redirect";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
@@ -40,7 +41,7 @@ function browserLabel(endpoint: string): string {
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const session = await auth();
-  if (!session?.user?.id) redirect("/signin");
+  if (!session?.user?.id) redirect(SESSION_ENDED_PATH);
   const userId = session.user.id;
 
   const [user, pushSubscriptions, botCount, conversationCount, messageCount] = await Promise.all([
@@ -62,7 +63,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     prisma.conversation.count({ where: { bot: { userId } } }),
     prisma.message.count({ where: { conversation: { bot: { userId } } } }),
   ]);
-  if (!user) redirect("/signin");
+  if (!user) redirect(SESSION_ENDED_PATH);
 
   const hasPassword = Boolean(user.passwordHash);
   const status = !user.twoFactorEnabled ? "off" : user.twoFactorMethod === "TOTP" ? "totp" : "email";

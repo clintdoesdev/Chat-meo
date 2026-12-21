@@ -15,7 +15,7 @@ import { checkSignupAvailability } from "@/lib/signups";
 
 export const { handlers, auth, signIn, signOut, unstable_update: updateSession } = NextAuth({
   ...authConfig,
-  session: { strategy: "jwt" },
+  session: authConfig.session,
   providers: [
     ...authConfig.providers,
     Credentials({
