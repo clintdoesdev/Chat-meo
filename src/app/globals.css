@@ -290,3 +290,88 @@
   --chat-accent-text: var(--color-accent-text);
   --chat-bad: var(--color-bad);
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Landing page
+   --------------------------------------------------------------------------------------------- */
+
+/* Faint dot grid that fades out toward the edges. */
+.landing-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 80%);
+}
+
+/* The oversized "Reply" keycap in the hero — a real link that presses down. */
+.keycap {
+  --press: 0px;
+  position: relative;
+  display: block;
+  width: clamp(168px, 34vw, 236px);
+  aspect-ratio: 1;
+  border-radius: 22%;
+  background: linear-gradient(180deg, #ff7a33 0%, #e2480a 100%);
+  box-shadow:
+    inset 0 -10px 0 rgba(120, 30, 0, 0.45),
+    inset 0 2px 0 rgba(255, 200, 160, 0.55),
+    0 calc(14px - var(--press)) 0 #9c3205,
+    0 calc(40px - var(--press) * 2) 60px -12px rgba(255, 92, 22, 0.55),
+    0 calc(30px - var(--press)) 40px -10px rgba(0, 0, 0, 0.8);
+  transform: translateY(var(--press));
+  transition:
+    transform 0.12s cubic-bezier(0.3, 0.7, 0.4, 1),
+    box-shadow 0.12s cubic-bezier(0.3, 0.7, 0.4, 1);
+  outline: none;
+}
+
+.keycap:hover {
+  --press: -3px;
+}
+
+.keycap:active {
+  --press: 10px;
+}
+
+.keycap:focus-visible {
+  box-shadow:
+    0 0 0 4px var(--color-bg),
+    0 0 0 7px var(--color-accent-text),
+    0 14px 0 #9c3205;
+}
+
+/* The concave top face. */
+.keycap-face {
+  position: absolute;
+  inset: 9% 10% 16% 10%;
+  border-radius: 18%;
+  background: radial-gradient(120% 90% at 30% 15%, #ffa36b 0%, #ff7e3a 38%, #f2600f 100%);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 230, 210, 0.6),
+    inset 0 -6px 12px rgba(160, 50, 0, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keycap,
+  .keycap:hover,
+  .keycap:active {
+    transition: none;
+  }
+}
+
+/* Pins the dark tokens on one subtree (the landing page is always dark), whatever theme the
+   visitor picked for the app. Mirrors the defaults in @theme above. */
+.theme-dark {
+  color-scheme: dark;
+  --color-bg: #09090b;
+  --color-surface: #111113;
+  --color-surface-2: #18181b;
+  --color-surface-3: #232327;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.15);
+  --color-text: #f4f4f5;
+  --color-muted: #a1a1aa;
+  --color-faint: #71717a;
+  --color-accent-hover: #ff7437;
+  --color-accent-text: #ff8a4c;
+  --color-accent-soft: rgba(255, 92, 22, 0.13);
+}

@@ -1,184 +1,143 @@
-import { ArrowRight, BellRing, Check, Code, Headset, Inbox, Sparkles, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRight, CornerDownLeft } from "lucide-react";
 import Link from "next/link";
-import { Logo, MeoMark } from "@/components/meo-mark";
-import { SiteHeader } from "@/components/site-header";
-import { buttonClass } from "@/components/ui/button";
+import { Logo, MEO_BODY_PATH } from "@/components/meo-mark";
+import { checkSignupAvailability } from "@/lib/signups";
 
-const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
-  {
-    icon: Workflow,
-    title: "Visual flow builder",
-    body: "Drag messages, questions, conditions and links onto a canvas and connect them. No code, and you can test the whole thing before it goes live.",
-  },
-  {
-    icon: Sparkles,
-    title: "AI that knows your business",
-    body: "Drop in an AI node, describe how it should behave, and upload your documents. It answers in your words, from your material.",
-  },
-  {
-    icon: Headset,
-    title: "Hand off to a human",
-    body: "When a conversation needs a person, the bot steps back and you get notified. Reply from one inbox — the customer never changes app.",
-  },
-  {
-    icon: Inbox,
-    title: "One inbox for every bot",
-    body: "Every conversation in one place, with search, folders, read receipts, photos, files and voice notes.",
-  },
-  {
-    icon: BellRing,
-    title: "Customers get your reply",
-    body: "Each bot has its own installable chat app. Customers are notified the moment you answer, or by email if they'd rather.",
-  },
-  {
-    icon: Code,
-    title: "On your site in one line",
-    body: "Paste a single script tag to add the chat bubble to any page, in your colours, limited to the domains you allow.",
-  },
+// Re-checked at most once a minute, so the page knows whether the beta is still taking signups
+// without a database query on every visit.
+export const revalidate = 60;
+
+async function signupsOpen(): Promise<boolean> {
+  try {
+    return (await checkSignupAvailability()).allowed;
+  } catch {
+    // No database during a build, or a blip: keep the page up and let the signup form decide.
+    return true;
+  }
+}
+
+const STATEMENTS = [
+  { title: "Build it.", body: "Drag a conversation together. Add AI that answers from your own documents." },
+  { title: "Share it.", body: "One line on your website, or a chat link your customers open on their phone." },
+  { title: "Step in.", body: "The bot handles the routine. When a customer needs you, reply from one inbox." },
 ];
 
-const STEPS = [
-  { title: "Build", body: "Create a bot and design its conversation in the Studio." },
-  { title: "Share", body: "Publish it, then embed the widget or send customers its chat link." },
-  { title: "Step in", body: "Let the bot handle the routine. Take over whenever a human is needed." },
-];
+const pill =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text";
 
-/** A static picture of the product for the hero: a few flow nodes feeding a chat. */
-function ProductPreview() {
-  const node = "rounded-control border border-line-strong bg-surface-2 px-3 py-2.5 text-left shadow-card";
+/** The hero's centrepiece: a giant orange keycap that is the sign-up button. */
+function ReplyKey({ href, label }: { href: string; label: string }) {
   return (
-    <div aria-hidden="true" className="relative mx-auto grid w-full max-w-[880px] gap-4 rounded-modal text-left border border-line bg-surface p-4 shadow-pop min-[760px]:grid-cols-[1.1fr_1fr] min-[760px]:p-5">
-      <div className="relative flex flex-col justify-center gap-3 rounded-card border border-line bg-bg p-4">
-        {[
-          { icon: <MeoMark size={14} />, label: "Start", text: "Hi! What can I help with?" },
-          { icon: <Sparkles size={14} className="text-accent-text" />, label: "AI reply", text: "Answers from your documents" },
-          { icon: <Headset size={14} className="text-accent-text" />, label: "Handoff", text: "Notify the team" },
-        ].map((item, index) => (
-          <div key={item.label} className={`${node} ${index === 1 ? "ml-6 min-[760px]:ml-10" : index === 2 ? "ml-12 min-[760px]:ml-20" : ""} max-w-[230px]`}>
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-              {item.icon}
-              {item.label}
-            </div>
-            <div className="mt-0.5 truncate text-[11.5px] text-muted">{item.text}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-col rounded-card border border-line bg-bg">
-        <div className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft">
-            <MeoMark size={16} />
-          </span>
-          <div>
-            <div className="text-[12.5px] font-semibold leading-tight">Support bot</div>
-            <div className="text-[11px] leading-tight text-muted">Online</div>
-          </div>
-        </div>
-        <div className="flex flex-1 flex-col gap-1.5 p-3.5 text-[12.5px]">
-          <span className="max-w-[80%] self-start rounded-[14px] rounded-bl-md bg-surface-2 px-3 py-1.5 ring-1 ring-inset ring-line">Hi! What can I help with?</span>
-          <span className="max-w-[80%] self-end rounded-[14px] rounded-br-md bg-accent px-3 py-1.5 text-accent-ink">Where&apos;s my order?</span>
-          <span className="max-w-[80%] self-start rounded-[14px] rounded-bl-md bg-surface-2 px-3 py-1.5 ring-1 ring-inset ring-line">
-            It shipped yesterday and should arrive Thursday.
-          </span>
-          <span className="mt-1 self-center rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent-text">A teammate joined the chat</span>
-        </div>
-      </div>
-    </div>
+    <Link href={href} className="keycap" aria-label={label}>
+      <span className="keycap-face" aria-hidden="true">
+        <span className="absolute left-[13%] top-[11%] text-[clamp(20px,4.2vw,30px)] font-semibold tracking-tight text-[#2a0e00]/85">
+          Reply
+        </span>
+        <CornerDownLeft className="absolute right-[12%] top-[13%] h-[14%] w-[14%] text-[#2a0e00]/70" strokeWidth={2.4} />
+        <svg viewBox="0 0 64 64" className="absolute bottom-[10%] left-1/2 h-[38%] w-[38%] -translate-x-1/2">
+          <path d={MEO_BODY_PATH} fill="rgba(255, 220, 195, 0.55)" />
+          <circle className="meo-eye" cx="24" cy="30" r="4.4" fill="#c2410c" />
+          <circle className="meo-eye" cx="40" cy="30" r="4.4" fill="#c2410c" style={{ animationDelay: "0.08s" }} />
+        </svg>
+      </span>
+    </Link>
   );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const open = await signupsOpen();
+  const startHref = open ? "/signin?mode=up" : "/signin";
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <SiteHeader />
+    <div className="theme-dark flex min-h-dvh flex-col bg-bg text-text">
+      <header className="relative z-20">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-5 min-[900px]:px-8">
+          <Link href="/" aria-label="Chatmeo home">
+            <Logo size={26} />
+          </Link>
+          <nav className="flex items-center gap-1.5">
+            <Link href="/signin" className={`${pill} px-4 text-muted hover:text-text`}>
+              Log in
+            </Link>
+            {open && (
+              <Link href={startHref} className={`${pill} bg-accent text-accent-ink hover:bg-accent-hover`}>
+                Start for free
+              </Link>
+            )}
+          </nav>
+        </div>
+      </header>
 
       <main className="flex-1">
-        <section className="mx-auto max-w-[1120px] px-4 pb-16 pt-14 text-center min-[900px]:px-8 min-[900px]:pt-20">
-          <span className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-surface px-3 py-1 text-[12.5px] font-medium text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            Visual chatbot builder
-          </span>
-          <h1 className="mx-auto mt-5 max-w-[18ch] text-[clamp(34px,6.2vw,60px)] font-semibold leading-[1.05] tracking-[-0.03em]">
-            Chatbots your customers actually talk to.
-          </h1>
-          <p className="mx-auto mt-5 max-w-[56ch] text-[16px] leading-relaxed text-muted min-[640px]:text-[17px]">
-            Design a conversation, add AI that knows your business, and put it on your site. When a customer needs a person, step in from one inbox.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/signin?mode=up" className={buttonClass({ variant: "primary", size: "lg" })}>
-              Create a free account <ArrowRight size={17} />
-            </Link>
-            <Link href="/signin" className={buttonClass({ size: "lg" })}>
-              Sign in
-            </Link>
-          </div>
-          <ul className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[13px] text-muted">
-            {["Free to start", "No code needed", "Live in minutes"].map((item) => (
-              <li key={item} className="flex items-center gap-1.5">
-                <Check size={14} className="text-ok" />
-                {item}
-              </li>
-            ))}
-          </ul>
+        <section className="relative overflow-hidden">
+          <div className="landing-dots pointer-events-none absolute inset-0" aria-hidden="true" />
+          <div
+            className="pointer-events-none absolute left-1/2 top-[58%] h-[420px] w-[620px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/15 blur-[120px]"
+            aria-hidden="true"
+          />
 
-          <div className="mt-14">
-            <ProductPreview />
-          </div>
-        </section>
+          <div className="relative mx-auto flex max-w-[1200px] flex-col items-center px-5 pb-20 pt-8 text-center min-[900px]:pt-10">
+            <h1 className="text-[clamp(56px,14.5vw,150px)] font-black uppercase leading-[0.88] tracking-[-0.045em]">
+              <span className="block">Every</span>
+              <span className="block">customer</span>
+              <span className="block">gets a</span>
+            </h1>
 
-        <section className="border-t border-line bg-surface">
-          <div className="mx-auto max-w-[1120px] px-4 py-16 min-[900px]:px-8 min-[900px]:py-20">
-            <h2 className="max-w-[24ch] text-[28px] font-semibold leading-tight tracking-tight min-[640px]:text-[34px]">Everything between “hello” and a happy customer.</h2>
-            <div className="mt-10 grid gap-x-8 gap-y-9 min-[640px]:grid-cols-2 min-[1000px]:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title, body }) => (
-                <div key={title}>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-control bg-accent-soft text-accent-text">
-                    <Icon size={19} />
-                  </span>
-                  <h3 className="mt-4 text-[16px] font-semibold">{title}</h3>
-                  <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{body}</p>
-                </div>
-              ))}
+            <div className="mt-4 min-[900px]:-mt-2">
+              <ReplyKey href={startHref} label={open ? "Create a free account" : "Log in to Chatmeo"} />
             </div>
+
+            <p className="mt-14 max-w-[34ch] text-[17px] leading-relaxed text-muted min-[640px]:text-[19px]">
+              Chatmeo answers your customers for you, day and night, and hands the chat to you when it matters.
+            </p>
+            <p className="mt-3 text-[13px] text-faint">
+              {open ? "Press Reply to start. Free during beta." : "The beta is full right now. Existing users can log in."}
+            </p>
           </div>
         </section>
 
         <section className="border-t border-line">
-          <div className="mx-auto max-w-[1120px] px-4 py-16 min-[900px]:px-8 min-[900px]:py-20">
-            <h2 className="text-[28px] font-semibold leading-tight tracking-tight min-[640px]:text-[34px]">Up and running in three steps.</h2>
-            <ol className="mt-10 grid gap-4 min-[760px]:grid-cols-3">
-              {STEPS.map((step, index) => (
-                <li key={step.title} className="rounded-card border border-line bg-surface p-5 shadow-card">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-[14px] font-semibold text-accent-ink">{index + 1}</span>
-                  <h3 className="mt-4 text-[17px] font-semibold">{step.title}</h3>
-                  <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted">{step.body}</p>
-                </li>
-              ))}
-            </ol>
+          <div className="mx-auto max-w-[1200px] px-5 min-[900px]:px-8">
+            {STATEMENTS.map((statement, index) => (
+              <div
+                key={statement.title}
+                className="grid items-baseline gap-3 border-b border-line py-12 last:border-b-0 min-[900px]:grid-cols-[1.25fr_1fr] min-[900px]:gap-10 min-[900px]:py-16"
+              >
+                <h2 className="text-[clamp(48px,9vw,112px)] font-black leading-[0.9] tracking-[-0.04em]">
+                  <span className="mr-3 align-top text-[clamp(14px,1.4vw,18px)] font-semibold tracking-normal text-accent-text">0{index + 1}</span>
+                  {statement.title}
+                </h2>
+                <p className="max-w-[36ch] text-[17px] leading-relaxed text-muted min-[900px]:text-[19px]">{statement.body}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        <section className="border-t border-line bg-surface">
-          <div className="mx-auto flex max-w-[1120px] flex-col items-center px-4 py-16 text-center min-[900px]:px-8 min-[900px]:py-20">
-            <MeoMark size={44} />
-            <h2 className="mt-5 max-w-[22ch] text-[28px] font-semibold leading-tight tracking-tight min-[640px]:text-[34px]">Build your first bot today.</h2>
-            <p className="mt-3 max-w-[46ch] text-[15.5px] leading-relaxed text-muted">It takes a few minutes, and you can try the whole thing before a single customer sees it.</p>
-            <Link href="/signin?mode=up" className={buttonClass({ variant: "primary", size: "lg", className: "mt-7" })}>
-              Get started free <ArrowRight size={17} />
+        <section className="border-t border-line">
+          <div className="mx-auto flex max-w-[1200px] flex-col items-center px-5 py-24 text-center min-[900px]:px-8 min-[900px]:py-32">
+            <h2 className="text-[clamp(56px,13vw,150px)] font-black uppercase leading-[0.88] tracking-[-0.045em]">
+              <span className="block">Free</span>
+              <span className="block text-accent">during beta.</span>
+            </h2>
+            <p className="mt-8 max-w-[38ch] text-[17px] leading-relaxed text-muted">
+              No card, no plans to pick. Build your first bot in a few minutes and try it before a single customer sees it.
+            </p>
+            <Link href={startHref} className={`${pill} mt-9 h-12 bg-accent px-7 text-[15px] text-accent-ink hover:bg-accent-hover`}>
+              {open ? "Start for free" : "Log in"} <ArrowRight size={17} />
             </Link>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-muted min-[900px]:px-8">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-5 py-7 text-[13px] text-muted min-[900px]:px-8">
           <Logo size={20} />
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-6">
             <Link href="/privacy" className="hover:text-text">
-              Privacy Policy
+              Privacy
             </Link>
             <Link href="/signin" className="hover:text-text">
-              Sign in
+              Log in
             </Link>
           </div>
         </div>
