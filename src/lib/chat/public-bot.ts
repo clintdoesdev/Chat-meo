@@ -29,7 +29,6 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
           chatAppearance: true,
           avatarUrl: true,
           welcomeMessage: true,
-          pythonBot: { select: { enabled: true } },
         },
       },
     },
@@ -39,9 +38,7 @@ export const getPublicBot = cache(async (publicKey: string): Promise<PublicBot |
   return {
     botId: bot.id,
     name: bot.name,
-    // Same publish rule as resolveBotAccess (src/lib/chat/run-turn.ts): Python Bot mode's own
-    // toggle counts as published even if the Flow canvas never was.
-    live: bot.status === "LIVE" || bot.pythonBot?.enabled === true,
+    live: bot.status === "LIVE",
     primaryColor: bot.primaryColor,
     theme: bot.theme,
     chatAppearance: bot.chatAppearance,

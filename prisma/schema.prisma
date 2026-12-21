@@ -86,29 +86,8 @@ model User {
   verificationCodes   VerificationCode[]
   conversationFolders ConversationFolder[]
   pushSubscriptions   PushSubscription[]
-  deviceTokens        DeviceToken[]
 
   @@map("users")
-}
-
-/// One row per native-app install this user is signed into — an FCM registration token,
-/// registered by the Android app (see src/app/api/v1/push/register/route.ts) once it has both a
-/// Bearer token (signed in) and a token from Firebase. Distinct from PushSubscription (that one's
-/// the *browser's* Web Push subscription, a different delivery mechanism entirely) — sending a
-/// push notification means fanning out to both tables, one per channel. `token` unique rather
-/// than `[userId, token]`: FCM can hand the same token to a different signed-in user after a
-/// sign-out/sign-in-as-someone-else on the same device, and re-registering should move it to the
-/// new owner, not collide.
-model DeviceToken {
-  id        String   @id @default(cuid())
-  userId    String
-  token     String   @unique
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@map("device_tokens")
 }
 
 /// One row per browser/device the user has enabled push notifications on (a user can have
@@ -183,36 +162,9 @@ model Bot {
   conversations      Conversation[]
   apiKeys            BotApiKey[]
   visitorPushSubscriptions VisitorPushSubscription[]
-  pythonBot          PythonBot?
 
   @@index([userId])
   @@map("bots")
-}
-
-/// A bot owner's own Python file, run in an isolated sandbox (see src/lib/python-bot/sandbox.ts)
-/// in place of the Flow Studio graph entirely — the "whole-bot bypass" mode. At most one per Bot.
-/// While `enabled`, runChatTurn skips loading/stepping the Flow graph altogether and hand each inbound message straight to this code instead; a Bot with no
-/// PythonBot row (or one with enabled: false) behaves exactly as before this feature existed.
-model PythonBot {
-  id        String   @id @default(cuid())
-  botId     String   @unique
-  /// The script itself, run fresh in a new sandbox on every turn (see Conversation.pythonState
-  /// for how it keeps memory across turns despite that) — see src/lib/python-bot/sandbox.ts's
-  /// RUNNER_SOURCE for the exact contract (chatmeo_input in, chatmeo_reply/chatmeo_state out).
-  code      String   @db.Text
-  enabled   Boolean  @default(false)
-  /// The most recent run's error message (a script exception, a sandbox failure, malformed
-  /// output), if the last turn failed — cleared on the next successful run. Surfaced in the
-  /// Studio's Python Bot page so an owner can tell a silent production failure apart from the
-  /// bot legitimately having nothing to say.
-  lastError String?  @db.Text
-  lastRunAt DateTime?
-  updatedAt DateTime @updatedAt
-  createdAt DateTime @default(now())
-
-  bot Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
-
-  @@map("python_bots")
 }
 
 model Flow {
@@ -247,12 +199,6 @@ model Conversation {
   /// of what was sent.
   blocked       Boolean            @default(false)
   folderId      String?
-  /// The Python Bot's own free-form memory for this conversation (see PythonBot above) — whatever
-  /// its script last returned as `chatmeo_state`, round-tripped verbatim on the next turn. Plays
-  /// the same role `engineState` plays for the Flow graph engine, but is never read by it (and
-  /// vice versa) — a Bot only ever uses one or the other, decided by PythonBot.enabled at the
-  /// moment each turn runs.
-  pythonState   Json               @default("{}")
   /// When the seller last opened this conversation in the Inbox (web or mobile) — see
   /// getConversationMessagesForUser in src/lib/chat/inbox-queries.ts, the only place this is set.
   /// Drives the Inbox's unread indicator (a customer message newer than this) independently of

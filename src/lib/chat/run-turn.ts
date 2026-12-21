@@ -7,7 +7,6 @@ import { attachAiNodeDocuments } from "@/lib/chat/attach-ai-documents";
 import { parseFlowGraph } from "@/lib/flow-schema";
 import { defaultFlowGraph } from "@/lib/flow-types";
 import { prisma } from "@/lib/prisma";
-import { runPythonBotTurn } from "@/lib/python-bot/run-turn";
 import type { ValidAttachment } from "@/lib/chat/attachment-schema";
 import { attachmentLabel } from "@/lib/chat/attachments";
 import { inboxUrl, notifySellerOfVisitorMessage, sendPushToUser } from "@/lib/push/send";
@@ -61,7 +60,6 @@ export async function resolveBotAccess(botPublicKey: string): Promise<BotAccess 
           status: true,
           testMode: true,
           flows: { where: { isActive: true }, take: 1, select: { id: true } },
-          pythonBot: { select: { enabled: true } },
         },
       },
     },
@@ -69,11 +67,7 @@ export async function resolveBotAccess(botPublicKey: string): Promise<BotAccess 
   if (!apiKey) return null;
   return {
     botId: apiKey.bot.id,
-    // Python Bot mode's own `enabled` toggle is a complete, independent publish signal — see
-    // runChatTurn below — rather than also requiring Bot.status: "LIVE" (the Studio canvas's own
-    // Publish button), since a bot that only ever uses Python Bot mode may never visit the canvas
-    // page (and its auto-created default Flow) at all.
-    live: apiKey.bot.pythonBot?.enabled === true || (apiKey.bot.status === "LIVE" && apiKey.bot.flows.length > 0),
+    live: apiKey.bot.status === "LIVE" && apiKey.bot.flows.length > 0,
     allowedDomains: apiKey.allowedDomains,
     testMode: apiKey.bot.testMode,
   };
@@ -99,16 +93,12 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
           name: true,
           status: true,
           flows: { where: { isActive: true }, take: 1, select: { id: true, graph: true } },
-          pythonBot: { select: { code: true, enabled: true } },
         },
       },
     },
   });
 
   if (!apiKey) return { kind: "not_found" };
-  if (apiKey.bot.pythonBot?.enabled) {
-    return runPythonBotTurnFor(apiKey.bot.id, apiKey.bot.userId, apiKey.bot.name, apiKey.bot.pythonBot.code, params);
-  }
 
   if (apiKey.bot.status !== "LIVE") return { kind: "not_found" };
   const flow = apiKey.bot.flows[0];
@@ -229,84 +219,6 @@ export async function runChatTurn(params: RunTurnParams, deps: RunTurnDeps): Pro
   return { kind: "success", replies: output.replies, status: output.state.status };
 }
 
-/**
- * runChatTurn's counterpart for a bot in Python Bot mode (see PythonBot in
- * prisma/schema.prisma) — same Conversation/Message persistence and push-notification behavior,
- * but the reply comes from runPythonBotTurn's sandboxed script instead of stepping the Flow
- * graph. Split out from runChatTurn rather than interleaved with it since the two paths share
- * almost nothing beyond "find/create the conversation, persist the message, persist the reply."
- */
-async function runPythonBotTurnFor(
-  botId: string,
-  botUserId: string,
-  botName: string,
-  code: string,
-  params: RunTurnParams,
-): Promise<RunTurnResult> {
-  const found = await findOrCreateConversation(botId, params.visitorId);
-  if (found.kind === "human") {
-    return storeForHuman(found.conversation, botUserId, botName, params.message, params.replyToId);
-  }
-  const conversation = found.conversation;
-
-  if (params.message) {
-    await prisma.message.create({
-      data: {
-        conversationId: conversation.id,
-        role: "USER",
-        content: params.message,
-        replyToId: await sameConversationReply(conversation.id, params.replyToId),
-      },
-    });
-  }
-
-  const result = await runPythonBotTurn({
-    conversationId: conversation.id,
-    pythonState: conversation.pythonState,
-    message: params.message ?? "",
-    code,
-    botId,
-  });
-
-  if (result.replies.length > 0) {
-    await prisma.message.createMany({
-      data: result.replies.map((content) => ({ conversationId: conversation.id, role: "BOT" as const, content })),
-    });
-  }
-  await prisma.conversation.update({
-    where: { id: conversation.id },
-    data: { status: result.handoff ? "HANDOFF" : "OPEN" },
-  });
-
-  // Deferred via after() so a push service round trip never adds latency to the widget's own
-  // reply — same pattern as runChatTurn above. Only the handoff transition notifies, same
-  // reasoning as there.
-  if (result.handoff) {
-    after(() =>
-      sendPushToUser(botUserId, {
-        title: `${botName} needs a human`,
-        body: params.message ? `Customer: "${params.message.slice(0, 120)}"` : "A customer needs your help.",
-        url: inboxUrl(conversation.id),
-        conversationId: conversation.id,
-      }).catch((error) => console.error("[chat] failed to send handoff push", { conversationId: conversation.id, error })),
-    );
-  }
-
-  console.log("[chat] python bot turn", {
-    botId,
-    conversationId: conversation.id,
-    hadInboundMessage: Boolean(params.message),
-    replyCount: result.replies.length,
-    handoff: result.handoff,
-  });
-
-  return {
-    kind: "success",
-    replies: result.replies.map((content) => ({ content })),
-    status: result.handoff ? "HANDOFF" : "AWAITING_INPUT",
-  };
-}
-
 type ConversationRow = NonNullable<Awaited<ReturnType<typeof prisma.conversation.findFirst>>>;
 
 /**
@@ -365,7 +277,7 @@ async function storeForHuman(
 
 /**
  * A photo, video, document or voice note from the customer. Stored in their conversation like any
- * message, but never handed to the bot — flows and Python bots only understand text — so the
+ * message, but never handed to the bot — flows only understand text — so the
  * seller is pushed instead (unless the visitor is blocked), whatever the conversation's status:
  * nobody else is going to look at it.
  */

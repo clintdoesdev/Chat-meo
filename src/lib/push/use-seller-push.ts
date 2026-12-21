@@ -49,17 +49,8 @@ function describeTestResult(result: PushDiagnostics): string {
         ? `Browser push: sent to ${result.webPush.sent} of ${result.webPush.subscriptionCount} browser${result.webPush.subscriptionCount === 1 ? "" : "s"}.`
         : `Browser push: failed — ${result.webPush.failed.map((f) => `${f.statusCode ?? "error"}: ${f.message}`).join("; ")}`;
 
-  const fcm = !result.fcm.configured
-    ? result.fcm.configError
-      ? `Android app: the server's Firebase key is invalid — ${result.fcm.configError}`
-      : null
-    : result.fcm.tokenCount === 0
-      ? null
-      : result.fcm.sent > 0
-        ? `Android app: sent to ${result.fcm.sent} of ${result.fcm.tokenCount} device${result.fcm.tokenCount === 1 ? "" : "s"}.`
-        : `Android app: failed — ${result.fcm.failed.map((f) => `${f.code ?? "error"}: ${f.message}`).join("; ")}`;
 
-  return fcm ? `${web}\n${fcm}` : web;
+  return web;
 }
 
 /** Everything Settings → Notifications needs to turn seller push on/off for this device and

@@ -59,9 +59,8 @@ async function uniqueSlug(name: string): Promise<string> {
 
 /**
  * Copies a bot the signed-in user owns: its look, its latest flow (with the AI nodes' knowledge
- * documents) and its Python Bot script. The copy always starts as an unpublished draft with no
- * conversations, its own chat link, and Python mode off — nothing about it is live until its
- * owner publishes it.
+ * documents). The copy always starts as an unpublished draft with no conversations and its own
+ * chat link — nothing about it is live until its owner publishes it.
  */
 export async function duplicateBot(botId: string): Promise<{ error: string | null; slug?: string }> {
   const session = await auth();
@@ -71,7 +70,6 @@ export async function duplicateBot(botId: string): Promise<{ error: string | nul
     where: { id: botId },
     include: {
       flows: { orderBy: { updatedAt: "desc" }, take: 1, include: { documents: true } },
-      pythonBot: true,
     },
   });
   if (!source || source.userId !== session.user.id) return { error: "Bot not found." };
@@ -111,7 +109,6 @@ export async function duplicateBot(botId: string): Promise<{ error: string | nul
             },
           }
         : {}),
-      ...(source.pythonBot ? { pythonBot: { create: { code: source.pythonBot.code, enabled: false } } } : {}),
     },
   });
 

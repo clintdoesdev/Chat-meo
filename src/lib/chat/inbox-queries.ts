@@ -43,10 +43,8 @@ async function unreadCountsFor(conversationIds: string[]): Promise<Map<string, n
 }
 
 /**
- * Every conversation across every bot the given user owns, newest-activity-first — shared by
- * src/lib/actions/inbox.ts's listConversations (the web Server Action, cookie-session-scoped)
- * and the mobile REST API (src/app/api/v1/conversations/route.ts, Bearer-token-scoped), so both
- * surfaces read the Inbox the exact same way.
+ * Every conversation across every bot the given user owns, newest-activity-first — used by
+ * src/lib/actions/inbox.ts's listConversations.
  */
 export async function listConversationsForUser(userId: string): Promise<ConversationSummary[]> {
   const bots = await prisma.bot.findMany({
@@ -236,9 +234,8 @@ export async function getConversationMessagesForUser(userId: string, conversatio
 /**
  * Archiving is purely an Inbox organization concept (see Conversation.archived's schema doc
  * comment) — it hides a conversation from the default view without touching `status`, so it has
- * no effect on whether the bot keeps replying. Shared by src/lib/actions/inbox.ts's
- * setConversationArchived (the web Server Action) and the mobile REST API
- * (src/app/api/v1/conversations/[id]/route.ts), same split as listConversationsForUser above.
+ * no effect on whether the bot keeps replying. Used by src/lib/actions/inbox.ts's
+ * setConversationArchived.
  */
 export async function setConversationArchivedForUser(
   userId: string,
@@ -257,10 +254,8 @@ export async function setConversationArchivedForUser(
 
 /**
  * Permanently deletes a conversation and its full transcript (Message rows cascade — see the
- * schema). Unlike archiving, this can't be undone. Shared by src/lib/actions/inbox.ts's
- * deleteConversation (the web Server Action) and the mobile REST API
- * (src/app/api/v1/conversations/[id]/route.ts's DELETE handler), same split as every other query
- * in this file.
+ * schema). Unlike archiving, this can't be undone. Used by src/lib/actions/inbox.ts's
+ * deleteConversation.
  */
 export async function deleteConversationForUser(userId: string, conversationId: string): Promise<{ error: string | null }> {
   const conversation = await prisma.conversation.findUnique({

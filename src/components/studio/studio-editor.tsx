@@ -12,7 +12,7 @@ import {
   type Connection,
   type FinalConnectionState,
 } from "@xyflow/react";
-import { ArrowLeft, Check, CloudOff, Ellipsis, Play, Redo2, Save, Settings, Share2, Terminal, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, CloudOff, Ellipsis, Play, Redo2, Save, Settings, Share2, TriangleAlert, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -701,9 +701,6 @@ function StudioCanvas({
             </MenuItem>
             <MenuItem icon={<Settings size={15} />} onClick={() => setSettingsTab("general")}>
               Bot settings
-            </MenuItem>
-            <MenuItem icon={<Terminal size={15} />} href={`/app/studio/${bot.slug}/python-bot`}>
-              Python Bot
             </MenuItem>
             <MenuSeparator />
             <MenuItem selected={autosave} onClick={() => void handleToggleAutosave()} hint={autosave ? "On" : "Off"}>

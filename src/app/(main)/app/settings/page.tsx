@@ -43,7 +43,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (!session?.user?.id) redirect("/signin");
   const userId = session.user.id;
 
-  const [user, pushSubscriptions, deviceTokens, botCount, conversationCount, messageCount] = await Promise.all([
+  const [user, pushSubscriptions, botCount, conversationCount, messageCount] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -58,7 +58,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       },
     }),
     prisma.pushSubscription.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { id: true, endpoint: true, createdAt: true } }),
-    prisma.deviceToken.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true } }),
     prisma.bot.count({ where: { userId } }),
     prisma.conversation.count({ where: { bot: { userId } } }),
     prisma.message.count({ where: { conversation: { bot: { userId } } } }),
@@ -78,20 +77,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         })()
       : null;
 
-  const devices: NotificationDevice[] = [
-    ...pushSubscriptions.map((subscription) => ({
-      id: subscription.id,
-      kind: "browser" as const,
-      label: browserLabel(subscription.endpoint),
-      addedAt: subscription.createdAt.toISOString(),
-    })),
-    ...deviceTokens.map((token) => ({
-      id: token.id,
-      kind: "android" as const,
-      label: "Chatmeo Android app",
-      addedAt: token.createdAt.toISOString(),
-    })),
-  ];
+  const devices: NotificationDevice[] = pushSubscriptions.map((subscription) => ({
+    id: subscription.id,
+    label: browserLabel(subscription.endpoint),
+    addedAt: subscription.createdAt.toISOString(),
+  }));
 
   const cookieStore = await cookies();
   const timeZone = normalizeTimeZone(cookieStore.get("tz")?.value);

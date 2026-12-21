@@ -37,7 +37,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Landing, sign-in, password reset, privacy | `/`, `/signin`, `/forgot-password`, `/privacy` | `src/app/(main)`, `src/components/auth` |
 | Dashboard shell (sidebar, top bar, mobile tabs) | `/app/*` | `src/components/app/app-shell.tsx` |
 | Overview | `/app` | `src/components/app/overview` |
-| Studio (bot list, flow editor, Python Bot) | `/app/studio` | `src/components/studio` |
+| Studio (bot list, flow editor) | `/app/studio` | `src/components/studio` |
 | Inbox | `/app/inbox` | `src/components/app/inbox` |
 | Settings | `/app/settings` | `src/components/app/settings` |
 | Customer chat (installable app + embeddable widget) | `/c/<publicKey>`, `/widget/<publicKey>` | `src/components/widget`, `src/app/(widget)/widget.css` |
@@ -57,9 +57,26 @@ Open [http://localhost:3000](http://localhost:3000).
   bot, so it doesn't load the dashboard's CSS). It takes the bot's accent colour, and each bot
   picks Auto / Light / Dark under Bot settings → Appearance.
 
+## Admin dashboard
+
+A founder-only view of how businesses use Chatmeo — signups, active businesses, live bots,
+customer chats and messages per day, the activation funnel, a live activity feed and a table of
+every business. It shows counts only, never message content.
+
+- Served **only** on the `admin.` subdomain (`admin.chatmeo.app`); `/admin` on the main domain is a
+  404, and the admin subdomain can't reach the main site or API. Routing is in `src/middleware.ts`.
+- Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters). No admin account exists in the
+  database; leaving either unset turns the dashboard off. Changing either signs out every admin
+  session. Sign-in is limited to 5 attempts per IP per 15 minutes.
+- Locally: open `http://admin.localhost:3000`.
+- In production: add `admin.chatmeo.app` as a domain on the Vercel project and point a CNAME for
+  `admin` at Vercel in your DNS.
+
+Code: `src/app/admin`, `src/components/admin`, `src/lib/admin`.
+
 ## How customers chat with a bot
 
-1. **Bot → automation.** Every customer message runs through the bot's Flow (or Python Bot). The
+1. **Bot → automation.** Every customer message runs through the bot's Flow. The
    bot answers inline.
 2. **Handoff to a human.** When the flow hands off (or the seller takes over from the Inbox), the
    bot goes quiet for that customer, and every new customer message pushes the seller a
@@ -67,7 +84,7 @@ Open [http://localhost:3000](http://localhost:3000).
 3. **Customer web app.** Each bot has a customer chat app at `/c/<publicKey>` (Bot settings →
    Share & install — copy the link). It's a full-screen chat customers can install to their
    home screen (its own name, icon and color, per bot), with a bell to turn on notifications. When
-   the seller replies from the Inbox (web or mobile app), the reply appears live in the open chat
+   the seller replies from the Inbox, the reply appears live in the open chat
    and is pushed to every device the customer turned notifications on for.
    The embeddable widget (`widget.js`) is the same chat in an iframe; browsers don't allow
    notifications inside iframes, so during a handoff it offers a "Get notified" link that opens the
@@ -106,4 +123,3 @@ Platform notes:
 - **iPhone / iPad (iOS 16.4+):** Apple only allows web push for a home-screen app. The customer app
   shows the steps (Share → Add to Home Screen) and the seller dashboard is installable the same way
   (`/chatmeo.webmanifest`).
-- The native Android app (`mobile/`) uses FCM (`FIREBASE_SERVICE_ACCOUNT_JSON`) for seller alerts.

@@ -5,9 +5,8 @@ import { notifyVisitorOfAgentMessage } from "@/lib/push/send";
 
 /**
  * The actual "send a manual reply" logic, taking an already-authenticated `userId` rather than
- * resolving a session itself — shared by src/lib/actions/inbox.ts's sendAgentReply (the web
- * Server Action, which resolves userId from the NextAuth cookie session) and the mobile REST API
- * (src/app/api/v1/conversations/[id]/messages/route.ts, which resolves it from a Bearer token).
+ * resolving a session itself — called by src/lib/actions/inbox.ts's sendAgentReply, which
+ * resolves userId from the NextAuth cookie session.
  *
  * Delivery to the customer is two-pronged: their chat page (if open) picks the new message up on
  * its next poll of /api/chat/history, and every device they turned notifications on for gets a

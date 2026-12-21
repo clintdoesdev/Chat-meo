@@ -65,7 +65,7 @@ export default async function OverviewPage() {
       take: MAX_WAITING,
       select: { id: true, visitorId: true, createdAt: true, bot: { select: { name: true } } },
     }),
-    Promise.all([prisma.pushSubscription.count({ where: { userId } }), prisma.deviceToken.count({ where: { userId } })]),
+    prisma.pushSubscription.count({ where: { userId } }),
   ]);
 
   const firstName = (user?.name ?? "").trim().split(/\s+/)[0];
@@ -142,7 +142,7 @@ export default async function OverviewPage() {
       id: "notifications",
       title: "Turn on notifications",
       description: "Get a push the moment a customer needs a human, on this device or your phone.",
-      done: pushDevices[0] + pushDevices[1] > 0,
+      done: pushDevices > 0,
       href: "/app/settings?tab=notifications",
       cta: "Notification settings",
     },

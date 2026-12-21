@@ -2,7 +2,6 @@ import { after } from "next/server";
 import { appOrigin } from "@/lib/app-origin";
 import { sendVisitorReplyEmail } from "@/lib/email/send";
 import { prisma } from "@/lib/prisma";
-import { ensureFcmConfigured, getFcmConfigError, getMessaging } from "@/lib/push/fcm";
 import { ensurePushConfigured, getVapidConfigError, webpush } from "@/lib/push/vapid";
 
 export type PushPayload = {
@@ -11,9 +10,7 @@ export type PushPayload = {
   /** App path to open (or focus) when the notification is clicked — see public/sw.js. Seller
    * notifications about one conversation should use inboxUrl() so the tap lands in it. */
   url: string;
-  /** The specific conversation this notification is about, if any — the mobile app's notification
-   * tap handler uses this to deep-link straight into that conversation (inbox/[id].tsx), and the
-   * service workers use it as the notification `tag` so a burst of messages in one conversation
+  /** The specific conversation this notification is about, if any — the service workers use it as the notification `tag` so a burst of messages in one conversation
    * collapses into a single, updated notification instead of a stack. */
   conversationId?: string;
   /** Notification icon — the bot's own avatar on customer notifications. Seller ones fall back to
@@ -79,34 +76,24 @@ export type WebPushDiagnostics =
   | { configured: false; configError: string | null }
   | { configured: true; subscriptionCount: number; sent: number; failed: { statusCode?: number; message: string }[] };
 
-export type FcmDiagnostics =
-  | { configured: false; configError: string | null }
-  | { configured: true; tokenCount: number; sent: number; failed: { code?: string; message: string }[] };
+export type PushDiagnostics = { webPush: WebPushDiagnostics };
 
-export type PushDiagnostics = { webPush: WebPushDiagnostics; fcm: FcmDiagnostics };
-
-/** Pushes a notification to every device this user has registered — both the web app (browser
- * Push API, via VAPID) and the native Android app (FCM) — mirroring sendSecurityAlertEmail's
- * fire-and-forget dispatch pattern (src/lib/email/send.ts): errors are logged, never thrown, so a
- * push failure never breaks the caller's own request. A device either channel reports as gone
- * (a stale web PushSubscription endpoint, or an unregistered FCM token) has its row pruned here
- * rather than surfacing as a repeat failure on every future send. */
+/** Pushes a notification to every browser/installed web app this user turned notifications on
+ * in. Errors are logged, never thrown, so a push failure never breaks the caller's own request;
+ * a subscription the push service reports as gone has its row pruned here. */
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
-  await Promise.all([sendWebPush(userId, payload), sendFcmPush(userId, payload)]);
+  await sendWebPush(userId, payload);
 }
 
-/** Same two sends as sendPushToUser, but returns what actually happened on each channel instead
- * of swallowing it — used by the "send me a test push" diagnostic (see /api/push/test and
- * /api/v1/push/test) so a real device/account with real webhook traffic can be checked without
- * anyone needing server log access. */
+/** Same send as sendPushToUser, but returns what actually happened — used by the "send me a
+ * test push" diagnostic (/api/push/test) so delivery can be checked without server log access. */
 export async function sendTestPush(userId: string): Promise<PushDiagnostics> {
   const payload: PushPayload = {
     title: "Chatmeo test notification",
     body: "If you can see this, push notifications are working for this device.",
     url: "/app/inbox",
   };
-  const [webPush, fcm] = await Promise.all([sendWebPush(userId, payload), sendFcmPush(userId, payload)]);
-  return { webPush, fcm };
+  return { webPush: await sendWebPush(userId, payload) };
 }
 
 async function sendWebPush(userId: string, payload: PushPayload): Promise<WebPushDiagnostics> {
@@ -131,66 +118,6 @@ async function sendWebPush(userId: string, payload: PushPayload): Promise<WebPus
   }
 
   return { configured: true, subscriptionCount: subscriptions.length, sent, failed };
-}
-
-async function sendFcmPush(userId: string, payload: PushPayload): Promise<FcmDiagnostics> {
-  if (!ensureFcmConfigured()) {
-    const configError = getFcmConfigError();
-    console.warn(
-      configError
-        ? "[push] FIREBASE_SERVICE_ACCOUNT_JSON is set but invalid — skipping FCM push"
-        : "[push] FIREBASE_SERVICE_ACCOUNT_JSON not set — skipping FCM push",
-      { userId, configError },
-    );
-    return { configured: false, configError };
-  }
-
-  const deviceTokens = await prisma.deviceToken.findMany({ where: { userId }, select: { token: true } });
-  if (deviceTokens.length === 0) return { configured: true, tokenCount: 0, sent: 0, failed: [] };
-
-  const response = await getMessaging()
-    .sendEachForMulticast({
-      tokens: deviceTokens.map((d) => d.token),
-      notification: { title: payload.title, body: payload.body },
-      data: { url: payload.url, ...(payload.conversationId ? { conversationId: payload.conversationId } : {}) },
-      android: {
-        priority: "high",
-        notification: {
-          channelId: "chatmeo_messages",
-          color: "#FF5C16",
-          ...(payload.conversationId ? { tag: payload.conversationId } : {}),
-        },
-      },
-    })
-    .catch((error) => {
-      console.error("[push] FCM send failed", { userId, error });
-      return null;
-    });
-  if (!response) {
-    const message = "FCM multicast send threw before returning any per-token result — see server logs.";
-    return { configured: true, tokenCount: deviceTokens.length, sent: 0, failed: [{ message }] };
-  }
-
-  // Same pruning logic as the web-push branch above, keyed on FCM's own "this token is dead"
-  // error codes (app uninstalled, token rotated without us hearing about it yet) rather than an
-  // HTTP status code.
-  const staleTokens: string[] = [];
-  const failed: { code?: string; message: string }[] = [];
-  response.responses.forEach((result, index) => {
-    if (result.success) return;
-    const code = result.error?.code;
-    const message = result.error?.message ?? "Unknown FCM error.";
-    if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
-      staleTokens.push(deviceTokens[index].token);
-    }
-    failed.push({ code, message });
-  });
-
-  if (staleTokens.length > 0) {
-    await prisma.deviceToken.deleteMany({ where: { token: { in: staleTokens } } });
-  }
-
-  return { configured: true, tokenCount: deviceTokens.length, sent: response.successCount, failed };
 }
 
 /** Pushes to every device a *customer* turned notifications on for in this bot's chat (see

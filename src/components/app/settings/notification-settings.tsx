@@ -7,13 +7,12 @@ import { SettingsRow, SettingsSection } from "@/components/app/settings/settings
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { removeDeviceToken, removePushSubscription } from "@/lib/actions/account";
+import { removePushSubscription } from "@/lib/actions/account";
 import { useSellerPush } from "@/lib/push/use-seller-push";
 import { useHydrated } from "@/lib/use-hydrated";
 
 export type NotificationDevice = {
   id: string;
-  kind: "browser" | "android";
   /** "Chrome", "Firefox", "Safari"… worked out from the push service the subscription uses. */
   label: string;
   addedAt: string;
@@ -30,7 +29,7 @@ export function NotificationSettings({ devices }: { devices: NotificationDevice[
   function remove(device: NotificationDevice) {
     setRemovingId(device.id);
     startRemoving(async () => {
-      await (device.kind === "browser" ? removePushSubscription(device.id) : removeDeviceToken(device.id));
+      await removePushSubscription(device.id);
       setRemovingId(null);
       router.refresh();
     });
@@ -58,7 +57,7 @@ export function NotificationSettings({ devices }: { devices: NotificationDevice[
             <p className="flex items-start gap-2.5 text-[13px] leading-relaxed text-muted">
               <BellOff size={16} className="mt-0.5 flex-shrink-0" />
               This browser can&apos;t receive push notifications, or they aren&apos;t set up on this Chatmeo server yet. Try Chrome, Edge,
-              Firefox or Safari — or install the Android app.
+              Firefox or Safari.
             </p>
           )}
 
@@ -119,13 +118,13 @@ export function NotificationSettings({ devices }: { devices: NotificationDevice[
         aside={<Badge>{devices.length}</Badge>}
       >
         {devices.length === 0 ? (
-          <p className="text-[13px] text-muted">No devices yet — turn on notifications above, or sign in to the Android app.</p>
+          <p className="text-[13px] text-muted">No devices yet — turn on notifications above.</p>
         ) : (
           <ul className="divide-y divide-line">
             {devices.map((device) => (
               <li key={device.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                 <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-surface-2 text-muted ring-1 ring-line">
-                  {device.kind === "android" ? <Smartphone size={16} /> : <Globe size={16} />}
+                  <Globe size={16} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13.5px] font-medium">{device.label}</span>

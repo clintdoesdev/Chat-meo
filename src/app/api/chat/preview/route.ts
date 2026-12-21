@@ -33,7 +33,6 @@ export async function POST(request: Request) {
       bot: {
         select: {
           userId: true,
-          pythonBot: { select: { enabled: true } },
           flows: { where: { isActive: true }, take: 1, select: { id: true, graph: true } },
         },
       },
@@ -41,19 +40,6 @@ export async function POST(request: Request) {
   });
   if (!apiKey || apiKey.bot.userId !== session.user.id) {
     return NextResponse.json({ error: "Bot not found." }, { status: 404 });
-  }
-
-  if (apiKey.bot.pythonBot?.enabled) {
-    return NextResponse.json({
-      replies: [
-        {
-          content:
-            "This bot runs in Python Bot mode, which the preview can't run without saving a conversation. Test it from its Python Bot page in the Studio.",
-        },
-      ],
-      state: null,
-      status: "AWAITING_INPUT",
-    });
   }
 
   const flow = apiKey.bot.flows[0];

@@ -76,7 +76,7 @@ export async function publishFlow(botId: string): Promise<{ error: string | null
 
 /** Takes a published bot offline again: its widget and chat link show "This bot isn't live yet"
  * until it's published once more. Nothing is deleted — the flow, settings and past conversations
- * all stay as they are. (A bot running in Python Bot mode stays reachable through that.) */
+ * all stay as they are. */
 export async function unpublishFlow(botId: string): Promise<{ error: string | null }> {
   const session = await auth();
   if (!session?.user) return { error: "Not signed in." };

@@ -37,8 +37,6 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules",
-    "android",
-    "mobile"
+    "node_modules"
   ]
 }

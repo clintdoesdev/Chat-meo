@@ -24,11 +24,9 @@ export type VerifyCredentialsResult =
   | { kind: "invalid_two_factor_code" };
 
 /**
- * The actual password + lockout + 2FA verification logic behind sign-in — extracted out of
- * NextAuth's Credentials provider (src/auth.ts) so the mobile API's own login endpoint
- * (src/app/api/v1/auth/login/route.ts) can share the exact same security behavior (timing-safe
- * comparison, failed-attempt lockout, TOTP/email 2FA) rather than a second, inevitably-drifting
- * implementation. auth.ts's authorize() is now a thin wrapper translating this result into
+ * The actual password + lockout + 2FA verification logic behind sign-in (timing-safe
+ * comparison, failed-attempt lockout, TOTP/email 2FA). auth.ts's authorize() is a thin wrapper
+ * translating this result into
  * NextAuth's return-user/throw-error/return-null contract.
  */
 export async function verifyCredentials(email: string, password: string, code?: string): Promise<VerifyCredentialsResult> {

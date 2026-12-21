@@ -7,8 +7,7 @@ let lastConfigError: string | null = null;
  * skip, not crash" pattern in src/lib/email/resend.ts. Returns false (without throwing) when
  * the keys aren't set *or* aren't valid VAPID keys — setVapidDetails throws synchronously (e.g.
  * "Vapid public key should be 65 bytes long when decoded") for a truncated/corrupted key, which
- * used to propagate straight out of here uncaught and crash whatever request touched it, same
- * bug as ensureFcmConfigured's JSON.parse (see src/lib/push/fcm.ts's doc comment). */
+ * used to propagate straight out of here uncaught and crash whatever request touched it. */
 export function ensurePushConfigured(): boolean {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -32,8 +31,7 @@ export function ensurePushConfigured(): boolean {
 }
 
 /** Set only when the VAPID keys are present but rejected by web-push — null otherwise (including
- * "never set at all") — same "set but broken" vs. "never set" distinction as fcm.ts's
- * getFcmConfigError. */
+ * "never set at all"). */
 export function getVapidConfigError(): string | null {
   return lastConfigError;
 }

@@ -93,15 +93,6 @@ export async function removePushSubscription(id: string): Promise<ActionResult> 
   return { error: null, ok: true };
 }
 
-/** Stops notifications to one phone running the Chatmeo Android app. */
-export async function removeDeviceToken(id: string): Promise<ActionResult> {
-  const user = await requireUser();
-  if (!user) return { error: "Sign in to change this setting." };
-  await prisma.deviceToken.deleteMany({ where: { id, userId: user.id } });
-  revalidatePath("/app/settings");
-  return { error: null, ok: true };
-}
-
 /**
  * Permanently deletes the signed-in user's account and everything under it — bots, flows,
  * conversations, folders, notification subscriptions (all cascade from the user row) — then signs
