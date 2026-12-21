@@ -6,7 +6,7 @@ step in from one inbox when a customer needs a human.
 ## Stack
 
 - Next.js 15 (App Router) + TypeScript + Tailwind CSS 4
-- Prisma ORM + PostgreSQL (Railway)
+- Prisma ORM + PostgreSQL (any host — Neon's free plan during beta; see `.env.example`)
 - NextAuth v5 (credentials + Google)
 - Deploy target: Vercel
 
